@@ -1,0 +1,81 @@
+import { useEffect, useState } from "react";
+import { closeScreenshotOverlay } from "../../lib/tauri";
+
+interface Rect {
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+}
+
+export function ScreenshotOverlay() {
+  const [rect, setRect] = useState<Rect | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void closeScreenshotOverlay();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const normalized = rect
+    ? {
+        x: Math.min(rect.startX, rect.endX),
+        y: Math.min(rect.startY, rect.endY),
+        w: Math.abs(rect.endX - rect.startX),
+        h: Math.abs(rect.endY - rect.startY),
+      }
+    : null;
+
+  return (
+    <div
+      className="relative h-full w-full cursor-crosshair select-none bg-black/30"
+      onMouseDown={(e) => {
+        setDragging(true);
+        setRect({
+          startX: e.clientX,
+          startY: e.clientY,
+          endX: e.clientX,
+          endY: e.clientY,
+        });
+      }}
+      onMouseMove={(e) => {
+        if (!dragging) return;
+        setRect((prev) =>
+          prev ? { ...prev, endX: e.clientX, endY: e.clientY } : null
+        );
+      }}
+      onMouseUp={() => {
+        setDragging(false);
+        if (normalized && normalized.w > 8 && normalized.h > 8) {
+          // M3 阶段在此调用 Rust 屏幕裁剪 + Windows.Media.Ocr
+          void closeScreenshotOverlay();
+        }
+      }}
+    >
+      <div className="pointer-events-none fixed left-1/2 top-6 -translate-x-1/2 rounded-full border border-white/20 bg-black/65 px-4 py-1.5 text-xs text-white backdrop-blur-md">
+        拖拽框选区域进行 OCR 翻译 · 按 <kbd className="font-mono">Esc</kbd> 取消
+      </div>
+
+      {normalized && normalized.w > 2 && normalized.h > 2 && (
+        <div
+          className="pointer-events-none absolute border-2 border-blue-400 bg-blue-500/10"
+          style={{
+            left: normalized.x,
+            top: normalized.y,
+            width: normalized.w,
+            height: normalized.h,
+          }}
+        >
+          <span className="absolute -top-6 left-0 rounded bg-blue-600 px-1.5 py-0.5 font-mono text-[10px] text-white">
+            {Math.round(normalized.w)} × {Math.round(normalized.h)}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

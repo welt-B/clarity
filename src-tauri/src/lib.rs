@@ -1,0 +1,151 @@
+mod commands;
+mod engines;
+mod selection;
+mod shortcut;
+mod storage;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Manager, WindowEvent,
+};
+
+pub struct PopupPinState(pub AtomicBool);
+
+pub fn apply_window_vibrancy(app: &AppHandle, enabled: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        use window_vibrancy::{apply_acrylic, apply_mica, clear_acrylic, clear_mica};
+        if let Some(main_win) = app.get_webview_window("main") {
+            if enabled {
+                let _ = apply_mica(&main_win, None);
+            } else {
+                let _ = clear_mica(&main_win);
+            }
+        }
+        if let Some(popup_win) = app.get_webview_window("popup") {
+            if enabled {
+                let _ = apply_acrylic(&popup_win, None);
+            } else {
+                let _ = clear_acrylic(&popup_win);
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, enabled);
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(PopupPinState(AtomicBool::new(false)))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+
+            // 加载配置并按用户偏好决定是否启用 Mica / Acrylic 透明毛玻璃
+            let cfg = storage::load_config(&handle);
+            apply_window_vibrancy(&handle, cfg.translucent_panel);
+
+            // 注册系统托盘菜单
+            let show_popup = MenuItem::with_id(app, "show_popup", "打开翻译弹窗", true, None::<&str>)?;
+            let screenshot = MenuItem::with_id(app, "screenshot", "截图 OCR 翻译", true, None::<&str>)?;
+            let settings = MenuItem::with_id(app, "settings", "设置与历史", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "退出 Clarity", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_popup, &screenshot, &settings, &quit])?;
+
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("Clarity 翻译");
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            tray_builder
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show_popup" => {
+                        if let Some(w) = app.get_webview_window("popup") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "screenshot" => {
+                        if let Some(w) = app.get_webview_window("screenshot") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "settings" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(w) = app.get_webview_window("popup") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                })
+                .build(app)?;
+
+            // 注册用户自定义全局快捷键
+            let _ = shortcut::apply_shortcuts(&handle, &cfg.shortcuts);
+
+            // popup 未钉住时，失焦自动隐藏
+            if let Some(popup_win) = handle.get_webview_window("popup") {
+                let win_clone = popup_win.clone();
+                let app_clone = handle.clone();
+                popup_win.on_window_event(move |event| {
+                    if let WindowEvent::Focused(false) = event {
+                        let pinned = app_clone.state::<PopupPinState>().0.load(Ordering::Relaxed);
+                        if !pinned {
+                            let _ = win_clone.hide();
+                        }
+                    }
+                });
+            }
+
+            // 关闭 main 设置窗时改为隐藏到托盘，保持后台常驻
+            if let Some(main_win) = handle.get_webview_window("main") {
+                let win_clone = main_win.clone();
+                main_win.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = win_clone.hide();
+                    }
+                });
+            }
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_config,
+            commands::save_config,
+            commands::set_translucent_panel,
+            commands::update_shortcuts,
+            commands::set_engine_api_key,
+            commands::delete_engine_api_key,
+            commands::translate_text,
+            commands::show_window,
+            commands::hide_window,
+            commands::set_popup_pinned,
+            commands::open_screenshot_overlay,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Clarity");
+}

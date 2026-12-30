@@ -1,0 +1,397 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import {
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  CornerDownLeft,
+  Languages,
+  Loader2,
+  Pin,
+  RotateCw,
+  ScanText,
+  Settings,
+  Sparkles,
+  Volume2,
+  X,
+} from "lucide-react";
+import { LANGUAGE_OPTIONS, type TranslationResult } from "../../types";
+import { useAppStore } from "../../stores/appStore";
+import {
+  hidePopupWindow,
+  isTauriEnv,
+  openSettingsWindow,
+  setPopupPinned,
+  translateText,
+  triggerScreenshotFlow,
+} from "../../lib/tauri";
+
+interface TranslationEventPayload {
+  requestId: string;
+  engineId: string;
+  engineName: string;
+  status: "loading" | "streaming" | "done" | "error";
+  text: string;
+  error?: string;
+  elapsedMs?: number;
+}
+
+export function PopupWindow() {
+  const { config, pinned, setPinned } = useAppStore();
+  const [sourceText, setSourceText] = useState("");
+  const [sourceLang, setSourceLang] = useState(config.defaultSourceLang);
+  const [targetLang, setTargetLang] = useState(config.defaultTargetLang);
+  const [results, setResults] = useState<TranslationResult[]>([]);
+  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const activeRequestRef = useRef<string>("");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const runTranslate = useCallback(
+    async (text: string, sLang = sourceLang, tLang = targetLang) => {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        setResults([]);
+        return;
+      }
+
+      const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      activeRequestRef.current = requestId;
+
+      const enabledEngines = config.engines.filter(
+        (e) => e.enabled && e.kind !== "dictionary"
+      );
+
+      setResults(
+        enabledEngines.map((e) => ({
+          engineId: e.id,
+          engineName: e.name,
+          status: "loading",
+          text: "",
+        }))
+      );
+
+      if (!isTauriEnv()) {
+        return;
+      }
+
+      await translateText({
+        requestId,
+        text: trimmed,
+        sourceLang: sLang,
+        targetLang: tLang,
+      });
+    },
+    [config.engines, sourceLang, targetLang]
+  );
+
+  // 监听后端流式翻译结果、全局划词唤醒、聚焦事件
+  useEffect(() => {
+    if (!isTauriEnv()) return;
+
+    const unlistenPromises = [
+      listen<TranslationEventPayload>("translation-event", (event) => {
+        const p = event.payload;
+        if (p.requestId !== activeRequestRef.current) return;
+
+        setResults((prev) => {
+          const idx = prev.findIndex((item) => item.engineId === p.engineId);
+          const nextItem: TranslationResult = {
+            engineId: p.engineId,
+            engineName: p.engineName,
+            status: p.status,
+            text: p.text,
+            error: p.error,
+            elapsedMs: p.elapsedMs,
+          };
+          if (idx === -1) return [...prev, nextItem];
+          const copy = [...prev];
+          copy[idx] = nextItem;
+          return copy;
+        });
+      }),
+      listen<string>("popup-source-text", (event) => {
+        const incoming = event.payload;
+        setSourceText(incoming);
+        void runTranslate(incoming);
+      }),
+      listen("popup-focus-input", () => {
+        textareaRef.current?.focus();
+      }),
+    ];
+
+    return () => {
+      for (const p of unlistenPromises) {
+        void p.then((fn) => fn());
+      }
+    };
+  }, [runTranslate]);
+
+  // Esc 隐藏弹窗
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void hidePopupWindow();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const togglePin = async () => {
+    const next = !pinned;
+    setPinned(next);
+    await setPopupPinned(next);
+  };
+
+  const handleSwapLang = () => {
+    if (sourceLang === "auto" && targetLang === "auto") return;
+    const nextS = targetLang;
+    const nextT = sourceLang;
+    setSourceLang(nextS);
+    setTargetLang(nextT);
+    if (sourceText.trim()) {
+      void runTranslate(sourceText, nextS, nextT);
+    }
+  };
+
+  const handleCopy = async (id: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    window.setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  return (
+    <div className="glass-panel flex h-full w-full flex-col overflow-hidden rounded-2xl border border-line shadow-2xl">
+      {/* 顶部栏（可拖拽） */}
+      <header className="drag-region flex items-center justify-between border-b border-line px-3.5 py-2.5">
+        <div className="flex items-center gap-2">
+          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent">
+            <Sparkles className="h-3.5 w-3.5" />
+          </div>
+          <span className="text-xs font-semibold tracking-tight text-ink">
+            Clarity
+          </span>
+        </div>
+
+        <div className="no-drag flex items-center gap-1">
+          <button
+            type="button"
+            title={`截图 OCR (${config.shortcuts.screenshotOcr})`}
+            onClick={() => void triggerScreenshotFlow()}
+            className="rounded-md p-1.5 text-ink-secondary transition-colors hover:bg-surface-subtle hover:text-ink"
+          >
+            <ScanText className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="打开设置"
+            onClick={() => void openSettingsWindow()}
+            className="rounded-md p-1.5 text-ink-secondary transition-colors hover:bg-surface-subtle hover:text-ink"
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title={pinned ? "取消钉住" : "钉住弹窗"}
+            onClick={() => void togglePin()}
+            className={`rounded-md p-1.5 transition-colors ${
+              pinned
+                ? "bg-accent-soft text-accent"
+                : "text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+            }`}
+          >
+            <Pin className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="隐藏 (Esc)"
+            onClick={() => void hidePopupWindow()}
+            className="rounded-md p-1.5 text-ink-secondary transition-colors hover:bg-surface-subtle hover:text-ink"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </header>
+
+      {/* 原文输入区 */}
+      <div className="border-b border-line px-3.5 py-3">
+        <textarea
+          ref={textareaRef}
+          value={sourceText}
+          onChange={(e) => setSourceText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void runTranslate(sourceText);
+            }
+          }}
+          placeholder="输入文字按 Enter 翻译，或选中文本后按快捷键划词翻译…"
+          rows={3}
+          className="w-full resize-none bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted focus:outline-none"
+        />
+
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <select
+              value={sourceLang}
+              onChange={(e) => setSourceLang(e.target.value)}
+              className="rounded-md border border-line bg-surface-subtle px-2 py-1 text-xs text-ink-secondary focus:border-accent focus:outline-none"
+            >
+              {LANGUAGE_OPTIONS.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={handleSwapLang}
+              title="互换语言"
+              className="rounded-md p-1 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+            </button>
+
+            <select
+              value={targetLang}
+              onChange={(e) => setTargetLang(e.target.value)}
+              className="rounded-md border border-line bg-surface-subtle px-2 py-1 text-xs text-ink-secondary focus:border-accent focus:outline-none"
+            >
+              {LANGUAGE_OPTIONS.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.code === "auto" ? "中英自动互译" : lang.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              title="朗读原文"
+              className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void runTranslate(sourceText)}
+              disabled={!sourceText.trim()}
+              className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
+            >
+              <span>翻译</span>
+              <CornerDownLeft className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 结果展示区 */}
+      {results.length === 0 ? (
+        <main className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-subtle text-ink-muted">
+            <Languages className="h-5 w-5" />
+          </div>
+          <p className="mt-3 text-xs font-medium text-ink-secondary">
+            输入文字或按快捷键划词翻译
+          </p>
+          <p className="mt-1 text-[11px] text-ink-muted">
+            划词：{config.shortcuts.selectionTranslate} · 截图 OCR：{config.shortcuts.screenshotOcr}
+          </p>
+        </main>
+      ) : (
+        <main className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
+          {results.map((result) => {
+            const expanded = expandedMap[result.engineId] ?? true;
+            const copied = copiedId === result.engineId;
+
+            return (
+              <section
+                key={result.engineId}
+                className="glass-card overflow-hidden rounded-xl transition-colors"
+              >
+                <div className="flex items-center justify-between px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedMap((prev) => ({
+                        ...prev,
+                        [result.engineId]: !expanded,
+                      }))
+                    }
+                    className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-ink"
+                  >
+                    {expanded ? (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    )}
+                    <span>{result.engineName}</span>
+                    {(result.status === "loading" || result.status === "streaming") && (
+                      <Loader2 className="h-3 w-3 animate-spin text-accent" />
+                    )}
+                    {result.elapsedMs !== undefined && result.status === "done" && (
+                      <span className="font-mono text-[10px] text-ink-muted">
+                        {result.elapsedMs}ms
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    {result.status === "error" && (
+                      <button
+                        type="button"
+                        onClick={() => void runTranslate(sourceText)}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                      >
+                        <RotateCw className="h-3 w-3" />
+                        <span>重试</span>
+                      </button>
+                    )}
+                    {result.text && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(result.engineId, result.text)}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink"
+                      >
+                        {copied ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-500" />
+                            <span className="text-emerald-500">已复制</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            <span>复制</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {expanded && (
+                  <div className="border-t border-line px-3 py-2.5 text-sm leading-relaxed text-ink">
+                    {result.status === "error" ? (
+                      <span className="text-xs text-red-500">
+                        {result.error ?? "翻译失败"}
+                      </span>
+                    ) : result.text ? (
+                      <span className="whitespace-pre-wrap">{result.text}</span>
+                    ) : (
+                      <span className="text-xs text-ink-muted">正在翻译…</span>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </main>
+      )}
+    </div>
+  );
+}
