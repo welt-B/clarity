@@ -16,6 +16,34 @@ use tauri::{
 };
 
 pub struct PopupPinState(pub AtomicBool);
+pub struct CloseBehaviorExit(pub AtomicBool);
+
+fn load_logo_image(style: &str) -> Option<tauri::image::Image<'static>> {
+    let bytes: &[u8] = match style {
+        "classic" => include_bytes!("../icons/logos/classic.png"),
+        "neon" => include_bytes!("../icons/logos/neon.png"),
+        "anime" => include_bytes!("../icons/logos/anime.png"),
+        _ => include_bytes!("../icons/logos/monogram.png"),
+    };
+    let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    Some(tauri::image::Image::new_owned(rgba.into_raw(), w, h))
+}
+
+pub fn apply_logo_icon(app: &AppHandle, style: &str) {
+    let Some(img) = load_logo_image(style) else {
+        return;
+    };
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_icon(Some(img.clone()));
+    }
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.set_icon(img.clone());
+    }
+    if let Some(popup_win) = app.get_webview_window("popup") {
+        let _ = popup_win.set_icon(img);
+    }
+}
 
 pub fn apply_window_vibrancy(app: &AppHandle, enabled: bool) {
     #[cfg(target_os = "windows")]
@@ -46,15 +74,20 @@ pub fn apply_window_vibrancy(app: &AppHandle, enabled: bool) {
 pub fn run() {
     tauri::Builder::default()
         .manage(PopupPinState(AtomicBool::new(false)))
+        .manage(CloseBehaviorExit(AtomicBool::new(false)))
         .manage(screenshot::ScreenshotState::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
 
-            // 加载配置并初始化本地历史数据库、按用户偏好决定是否启用毛玻璃
+            // 加载配置并初始化本地历史数据库、按用户偏好决定是否启用毛玻璃与关闭行为
             history::init_db(&handle);
             let cfg = storage::load_config(&handle);
+            handle
+                .state::<CloseBehaviorExit>()
+                .0
+                .store(cfg.close_behavior == "exit", Ordering::Relaxed);
             apply_window_vibrancy(&handle, cfg.translucent_panel);
 
             // 注册系统托盘菜单
@@ -64,10 +97,12 @@ pub fn run() {
             let quit = MenuItem::with_id(app, "quit", "退出 Clarity", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_popup, &screenshot, &settings, &quit])?;
 
-            let mut tray_builder = TrayIconBuilder::new()
+            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                 .menu(&menu)
                 .tooltip("Clarity 翻译");
-            if let Some(icon) = app.default_window_icon().cloned() {
+            if let Some(icon) = load_logo_image(&cfg.logo_style) {
+                tray_builder = tray_builder.icon(icon);
+            } else if let Some(icon) = app.default_window_icon().cloned() {
                 tray_builder = tray_builder.icon(icon);
             }
             tray_builder
@@ -109,6 +144,9 @@ pub fn run() {
                 })
                 .build(app)?;
 
+            // 同步启动时的窗口图标
+            apply_logo_icon(&handle, &cfg.logo_style);
+
             // 注册用户自定义全局快捷键
             let _ = shortcut::apply_shortcuts(&handle, &cfg.shortcuts);
 
@@ -126,13 +164,20 @@ pub fn run() {
                 });
             }
 
-            // 关闭 main 设置窗时改为隐藏到托盘，保持后台常驻
+            // 关闭 main 设置窗时，根据用户设置决定最小化到托盘还是直接退出
             if let Some(main_win) = handle.get_webview_window("main") {
                 let win_clone = main_win.clone();
+                let app_clone = handle.clone();
                 main_win.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = win_clone.hide();
+                        let should_exit = app_clone
+                            .state::<CloseBehaviorExit>()
+                            .0
+                            .load(Ordering::Relaxed);
+                        if !should_exit {
+                            api.prevent_close();
+                            let _ = win_clone.hide();
+                        }
                     }
                 });
             }

@@ -2,6 +2,8 @@ export type ThemeMode = "system" | "light" | "dark";
 
 export type LogoStyle = "monogram" | "classic" | "neon" | "anime";
 
+export type CloseBehavior = "minimize" | "exit";
+
 export type ShortcutAction = "selectionTranslate" | "inputTranslate" | "screenshotOcr";
 
 export interface ShortcutConfig {
@@ -33,6 +35,7 @@ export interface AppConfig {
   theme: ThemeMode;
   translucentPanel: boolean;
   logoStyle: LogoStyle;
+  closeBehavior: CloseBehavior;
   shortcuts: ShortcutConfig;
   defaultSourceLang: string;
   defaultTargetLang: string;
@@ -76,6 +79,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   theme: "system",
   translucentPanel: false,
   logoStyle: "monogram",
+  closeBehavior: "minimize",
   shortcuts: {
     selectionTranslate: "Alt+D",
     inputTranslate: "Alt+T",

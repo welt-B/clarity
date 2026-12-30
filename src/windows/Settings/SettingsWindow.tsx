@@ -9,11 +9,15 @@ import {
   Moon,
   ScanText,
   Search,
-  ShieldCheck,
   Sun,
   Trash2,
 } from "lucide-react";
-import { DEFAULT_CONFIG, type HistoryEntry, type ThemeMode } from "../../types";
+import {
+  DEFAULT_CONFIG,
+  type CloseBehavior,
+  type HistoryEntry,
+  type ThemeMode,
+} from "../../types";
 import { useAppStore } from "../../stores/appStore";
 import { ClarityLogo, LOGO_STYLES } from "../../components/ClarityLogo";
 import { ShortcutRecorder } from "../../components/ShortcutRecorder";
@@ -134,16 +138,6 @@ export function SettingsWindow() {
             );
           })}
         </nav>
-
-        <div className="mt-auto rounded-lg border border-line bg-surface-elevated/60 p-2.5 text-[11px] leading-relaxed text-ink-secondary">
-          <div className="flex items-center gap-1.5 font-medium text-ink">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            <span>凭据隔离</span>
-          </div>
-          <p className="mt-1 text-ink-muted">
-            API Key 仅写入 Windows 凭据管理器，不落盘明文配置。
-          </p>
-        </div>
       </aside>
 
       {/* 右侧内容区 */}
@@ -218,9 +212,37 @@ export function SettingsWindow() {
               </div>
 
               <div className="glass-card rounded-xl p-4">
+                <div className="text-sm font-medium">点击关闭按钮时</div>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { id: "minimize", label: "最小化到系统托盘" },
+                      { id: "exit", label: "直接退出软件" },
+                    ] as Array<{ id: CloseBehavior; label: string }>
+                  ).map(({ id, label }) => {
+                    const active = config.closeBehavior === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => void updateConfig({ closeBehavior: id })}
+                        className={`rounded-lg border px-3 py-2 text-xs font-medium transition-all ${
+                          active
+                            ? "border-accent bg-accent-soft text-accent"
+                            : "border-line bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="glass-card rounded-xl p-4">
                 <div className="text-sm font-medium">应用图标风格</div>
                 <p className="mt-0.5 text-xs text-ink-secondary">
-                  选择你喜欢的 Clarity 徽标样式，切换后立即应用到主窗口与翻译弹窗。
+                  切换后立即同步到窗口左上角、系统托盘与翻译弹窗。
                 </p>
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
                   {LOGO_STYLES.map((item) => {

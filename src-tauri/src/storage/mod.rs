@@ -44,6 +44,10 @@ fn default_logo_style() -> String {
     "monogram".to_string()
 }
 
+fn default_close_behavior() -> String {
+    "minimize".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
@@ -52,6 +56,8 @@ pub struct AppConfig {
     pub translucent_panel: bool,
     #[serde(default = "default_logo_style")]
     pub logo_style: String,
+    #[serde(default = "default_close_behavior")]
+    pub close_behavior: String,
     pub shortcuts: ShortcutConfig,
     pub default_source_lang: String,
     pub default_target_lang: String,
@@ -65,6 +71,7 @@ impl Default for AppConfig {
             theme: "system".to_string(),
             translucent_panel: false,
             logo_style: default_logo_style(),
+            close_behavior: default_close_behavior(),
             shortcuts: ShortcutConfig {
                 selection_translate: "Alt+D".to_string(),
                 input_translate: "Alt+T".to_string(),

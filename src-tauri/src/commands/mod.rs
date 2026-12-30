@@ -5,7 +5,7 @@ use crate::ocr;
 use crate::screenshot::{self, ScreenshotState};
 use crate::shortcut::apply_shortcuts;
 use crate::storage::{self, AppConfig, ShortcutConfig};
-use crate::{apply_window_vibrancy, PopupPinState};
+use crate::{apply_logo_icon, apply_window_vibrancy, CloseBehaviorExit, PopupPinState};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -29,6 +29,10 @@ pub fn get_config(app: AppHandle) -> AppConfig {
 pub fn save_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
     storage::save_config(&app, &config)?;
     apply_window_vibrancy(&app, config.translucent_panel);
+    apply_logo_icon(&app, &config.logo_style);
+    app.state::<CloseBehaviorExit>()
+        .0
+        .store(config.close_behavior == "exit", Ordering::Relaxed);
     let _ = app.emit("config-updated", &config);
     Ok(())
 }
