@@ -1,6 +1,12 @@
+<div align="center">
+
 # Clarity
 
 A minimal, lightweight Windows desktop translation and OCR utility built with **Tauri v2**, **Rust**, **React**, and **TypeScript**.
+
+English | [简体中文](README.zh-CN.md)
+
+</div>
 
 ## Features
 
@@ -9,12 +15,18 @@ A minimal, lightweight Windows desktop translation and OCR utility built with **
 - **Multi-Engine Translation**:
   - Built-in free web engines: **Bing** (direct domestic `cn.bing.com` with international fallback) and **Google** (with multi-part-of-speech senses for words).
   - OpenAI-compatible LLMs with streaming output: **DeepSeek**, **OpenAI**, **Gemini**, **Ollama (local)**, plus a **Custom Provider** slot (e.g., OpenRouter or any compatible proxy).
-- **Dictionary & TTS**: Automatic **Free Dictionary** phonetics, definitions, and examples for English words, with built-in audio playback and system speech synthesis.
+- **Dictionary & TTS**: Combines **Youdao** concise Chinese definitions with **Free Dictionary** phonetics, audio, English definitions, and examples for English words, plus built-in speech synthesis.
 - **Local History**: Stores translation history locally in SQLite with search, source filtering, copy, delete, and clear-all support.
 - **System Integration & Appearance**:
   - Secure API key storage in **Windows Credential Manager** via `keyring` (never written to plaintext config files).
   - Customizable global shortcuts (with conflict check and disable option).
-  - Light / dark / follow-system themes, optional translucent Mica / Acrylic panel (solid opaque by default), close-to-tray or exit-on-close behavior, and 4 selectable Clarity icon styles synced across the window and system tray.
+  - Light / dark / follow-system themes, optional translucent Windows **Mica** panel (solid opaque by default), close-to-tray or exit-on-close behavior, single-instance protection, and 4 selectable Clarity icon styles synced across the window and system tray.
+
+## Installation
+
+Download the latest Windows installer (`.exe` recommended) from [Releases](https://github.com/welt-B/clarity/releases).
+
+> **Note**: Installers are currently unsigned. If Windows SmartScreen displays "Windows protected your PC", click **More info → Run anyway** to continue.
 
 ## Default Shortcuts
 
