@@ -1,0 +1,53 @@
+# Clarity
+
+A minimal, lightweight Windows desktop translation and OCR utility built with **Tauri v2**, **Rust**, **React**, and **TypeScript**.
+
+## Features
+
+- **Global Selection & Input Translation**: Select text in any app and press a customizable shortcut (default `Alt+D`) to translate immediately. Original clipboard contents are backed up and restored automatically.
+- **Screenshot OCR Translation**: Press `Alt+S` to capture any screen region. Uses native offline **Windows.Media.Ocr** by default, with optional vision-model re-recognition for complex layouts or stylized text.
+- **Multi-Engine Translation**:
+  - Built-in free web engines: **Bing** (direct domestic `cn.bing.com` with international fallback) and **Google** (with multi-part-of-speech senses for words).
+  - OpenAI-compatible LLMs with streaming output: **DeepSeek**, **OpenAI**, **Gemini**, **Ollama (local)**, plus a **Custom Provider** slot (e.g., OpenRouter or any compatible proxy).
+- **Dictionary & TTS**: Automatic **Free Dictionary** phonetics, definitions, and examples for English words, with built-in audio playback and system speech synthesis.
+- **Local History**: Stores translation history locally in SQLite with search, source filtering, copy, delete, and clear-all support.
+- **System Integration & Appearance**:
+  - Secure API key storage in **Windows Credential Manager** via `keyring` (never written to plaintext config files).
+  - Customizable global shortcuts (with conflict check and disable option).
+  - Light / dark / follow-system themes, optional translucent Mica / Acrylic panel (solid opaque by default), close-to-tray or exit-on-close behavior, and 4 selectable Clarity icon styles synced across the window and system tray.
+
+## Default Shortcuts
+
+| Action | Default Shortcut |
+| :--- | :--- |
+| Selection Translate | `Alt+D` |
+| Input Translate | `Alt+T` |
+| Screenshot OCR | `Alt+S` |
+
+All shortcuts can be customized or disabled in **Settings → 自定义快捷键**.
+
+## Development
+
+### Prerequisites
+
+- **Node.js** 18+
+- **Rust** (`rustup` / `cargo`)
+- **Visual Studio 2022 C++ Build Tools** (Desktop development with C++)
+- **WebView2 Runtime** (pre-installed on Windows 10/11)
+
+### Commands
+
+```bash
+npm install
+npm run tauri dev
+```
+
+Build production installer:
+
+```bash
+npm run tauri build
+```
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE).
