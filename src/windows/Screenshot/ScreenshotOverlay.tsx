@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { closeScreenshotOverlay } from "../../lib/tauri";
+import { closeScreenshotOverlay, submitScreenshotRegion } from "../../lib/tauri";
 
 interface Rect {
   startX: number;
@@ -15,6 +15,8 @@ export function ScreenshotOverlay() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        setRect(null);
+        setDragging(false);
         void closeScreenshotOverlay();
       }
     };
@@ -52,8 +54,15 @@ export function ScreenshotOverlay() {
       onMouseUp={() => {
         setDragging(false);
         if (normalized && normalized.w > 8 && normalized.h > 8) {
-          // M3 阶段在此调用 Rust 屏幕裁剪 + Windows.Media.Ocr
-          void closeScreenshotOverlay();
+          const dpr = window.devicePixelRatio || 1;
+          const x = Math.round((window.screenX + normalized.x) * dpr);
+          const y = Math.round((window.screenY + normalized.y) * dpr);
+          const width = Math.round(normalized.w * dpr);
+          const height = Math.round(normalized.h * dpr);
+          setRect(null);
+          void submitScreenshotRegion({ x, y, width, height });
+        } else {
+          setRect(null);
         }
       }}
     >

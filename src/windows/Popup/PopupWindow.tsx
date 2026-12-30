@@ -23,10 +23,17 @@ import {
   hidePopupWindow,
   isTauriEnv,
   openSettingsWindow,
+  retryOcrWithVision,
   setPopupPinned,
   translateText,
   triggerScreenshotFlow,
 } from "../../lib/tauri";
+
+interface OcrPopupPayload {
+  text: string;
+  fromScreenshot: boolean;
+  error?: string;
+}
 
 interface TranslationEventPayload {
   requestId: string;
@@ -46,6 +53,9 @@ export function PopupWindow() {
   const [results, setResults] = useState<TranslationResult[]>([]);
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [fromScreenshot, setFromScreenshot] = useState(false);
+  const [ocrNotice, setOcrNotice] = useState<string | null>(null);
+  const [visionLoading, setVisionLoading] = useState(false);
   const activeRequestRef = useRef<string>("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -114,8 +124,21 @@ export function PopupWindow() {
       }),
       listen<string>("popup-source-text", (event) => {
         const incoming = event.payload;
+        setFromScreenshot(false);
+        setOcrNotice(null);
         setSourceText(incoming);
         void runTranslate(incoming);
+      }),
+      listen<OcrPopupPayload>("popup-ocr-text", (event) => {
+        const p = event.payload;
+        setFromScreenshot(p.fromScreenshot);
+        setOcrNotice(p.error ?? null);
+        setSourceText(p.text);
+        if (p.text.trim()) {
+          void runTranslate(p.text);
+        } else {
+          setResults([]);
+        }
       }),
       listen("popup-focus-input", () => {
         textareaRef.current?.focus();
@@ -154,6 +177,20 @@ export function PopupWindow() {
     setTargetLang(nextT);
     if (sourceText.trim()) {
       void runTranslate(sourceText, nextS, nextT);
+    }
+  };
+
+  const handleVisionRetry = async () => {
+    setVisionLoading(true);
+    setOcrNotice(null);
+    try {
+      const text = await retryOcrWithVision();
+      setSourceText(text);
+      void runTranslate(text);
+    } catch (err) {
+      setOcrNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setVisionLoading(false);
     }
   };
 
@@ -233,6 +270,12 @@ export function PopupWindow() {
           className="w-full resize-none bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted focus:outline-none"
         />
 
+        {ocrNotice && (
+          <div className="mt-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-600 dark:text-amber-400">
+            {ocrNotice}
+          </div>
+        )}
+
         <div className="mt-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <select
@@ -270,6 +313,21 @@ export function PopupWindow() {
           </div>
 
           <div className="flex items-center gap-1">
+            {fromScreenshot && config.ocr.fallbackToVision && (
+              <button
+                type="button"
+                disabled={visionLoading}
+                onClick={() => void handleVisionRetry()}
+                className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-subtle px-2 py-1 text-[11px] text-ink-secondary transition-colors hover:border-accent/40 hover:text-ink disabled:opacity-50"
+              >
+                {visionLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <ScanText className="h-3 w-3" />
+                )}
+                <span>视觉重识</span>
+              </button>
+            )}
             <button
               type="button"
               title="朗读原文"

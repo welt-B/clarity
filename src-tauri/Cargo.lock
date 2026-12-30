@@ -498,7 +498,9 @@ name = "clarity"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "base64 0.22.1",
  "futures-util",
+ "image",
  "keyring",
  "reqwest 0.12.28",
  "serde",
@@ -509,6 +511,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tokio",
  "window-vibrancy 0.5.3",
+ "windows",
  "windows-sys 0.59.0",
 ]
 

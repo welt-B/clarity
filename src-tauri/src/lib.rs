@@ -1,5 +1,7 @@
 mod commands;
 mod engines;
+mod ocr;
+mod screenshot;
 mod selection;
 mod shortcut;
 mod storage;
@@ -42,6 +44,7 @@ pub fn apply_window_vibrancy(app: &AppHandle, enabled: bool) {
 pub fn run() {
     tauri::Builder::default()
         .manage(PopupPinState(AtomicBool::new(false)))
+        .manage(screenshot::ScreenshotState::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -145,6 +148,8 @@ pub fn run() {
             commands::hide_window,
             commands::set_popup_pinned,
             commands::open_screenshot_overlay,
+            commands::submit_screenshot_region,
+            commands::retry_ocr_with_vision,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Clarity");

@@ -1,9 +1,22 @@
 use crate::engines::dispatch_translations;
+use crate::ocr;
+use crate::screenshot::{self, ScreenshotState};
 use crate::shortcut::apply_shortcuts;
 use crate::storage::{self, AppConfig, ShortcutConfig};
 use crate::{apply_window_vibrancy, PopupPinState};
+use serde::Serialize;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrPopupPayload {
+    pub text: String,
+    pub from_screenshot: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
 
 #[tauri::command]
 pub fn get_config(app: AppHandle) -> AppConfig {
@@ -84,4 +97,73 @@ pub fn open_screenshot_overlay(app: AppHandle) {
         let _ = win.show();
         let _ = win.set_focus();
     }
+}
+
+#[tauri::command]
+pub fn submit_screenshot_region(
+    app: AppHandle,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) {
+    // 先隐藏遮罩窗口，避免遮罩层被截进画面
+    if let Some(win) = app.get_webview_window("screenshot") {
+        let _ = win.hide();
+    }
+
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(120));
+
+        let payload = match screenshot::capture_region_png(x, y, width, height) {
+            Ok(png_bytes) => {
+                let b64 = screenshot::encode_png_base64(&png_bytes);
+                if let Ok(mut guard) = app.state::<ScreenshotState>().last_crop_png_base64.lock() {
+                    *guard = Some(b64);
+                }
+
+                match ocr::recognize_png_native(&png_bytes) {
+                    Ok(text) if !text.trim().is_empty() => OcrPopupPayload {
+                        text,
+                        from_screenshot: true,
+                        error: None,
+                    },
+                    Ok(_) => OcrPopupPayload {
+                        text: String::new(),
+                        from_screenshot: true,
+                        error: Some("未识别到文字，可点击「视觉重识」使用大模型识别".into()),
+                    },
+                    Err(e) => OcrPopupPayload {
+                        text: String::new(),
+                        from_screenshot: true,
+                        error: Some(e),
+                    },
+                }
+            }
+            Err(e) => OcrPopupPayload {
+                text: String::new(),
+                from_screenshot: false,
+                error: Some(e),
+            },
+        };
+
+        if let Some(popup) = app.get_webview_window("popup") {
+            let _ = popup.show();
+            let _ = popup.set_focus();
+        }
+        let _ = app.emit("popup-ocr-text", payload);
+    });
+}
+
+#[tauri::command]
+pub async fn retry_ocr_with_vision(app: AppHandle) -> Result<String, String> {
+    let b64 = app
+        .state::<ScreenshotState>()
+        .last_crop_png_base64
+        .lock()
+        .map_err(|_| "读取缓存截图失败".to_string())?
+        .clone()
+        .ok_or_else(|| "没有可用的最近截图".to_string())?;
+
+    ocr::recognize_with_vision_llm(&app, &b64).await
 }

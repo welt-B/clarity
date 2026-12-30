@@ -82,3 +82,20 @@ export async function triggerScreenshotFlow(): Promise<void> {
   if (!isTauriEnv()) return;
   return invoke<void>("open_screenshot_overlay");
 }
+
+export async function submitScreenshotRegion(params: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}): Promise<void> {
+  if (!isTauriEnv()) return;
+  return invoke<void>("submit_screenshot_region", params);
+}
+
+export async function retryOcrWithVision(): Promise<string> {
+  if (!isTauriEnv()) {
+    throw new Error("请在桌面客户端中使用视觉模型识别");
+  }
+  return invoke<string>("retry_ocr_with_vision");
+}
