@@ -482,7 +482,8 @@ export function PopupWindow() {
             输入文字或按快捷键划词翻译
           </p>
           <p className="mt-1 text-[11px] text-ink-muted">
-            划词：{config.shortcuts.selectionTranslate} · 截图 OCR：{config.shortcuts.screenshotOcr}
+            划词：{config.shortcuts.selectionTranslate || "未设置"} · 截图 OCR：
+            {config.shortcuts.screenshotOcr || "未设置"}
           </p>
         </main>
       ) : (

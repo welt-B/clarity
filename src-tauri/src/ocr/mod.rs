@@ -86,16 +86,29 @@ pub async fn recognize_with_vision_llm(
         .as_deref()
         .unwrap_or("gemini");
 
+    let has_usable_key = |id: &str| -> bool {
+        if id == "ollama" {
+            return true;
+        }
+        matches!(storage::read_api_key(id), Ok(Some(_)))
+    };
+
+    // 优先使用用户选择的视觉模型；若其未配置 Key，则尝试任意已启用且已填 Key 的兼容模型
     let engine = cfg
         .engines
         .iter()
-        .find(|e| e.id == preferred_id && e.kind == "openai_compatible")
+        .find(|e| e.id == preferred_id && e.kind == "openai_compatible" && has_usable_key(&e.id))
         .or_else(|| {
             cfg.engines
                 .iter()
-                .find(|e| e.enabled && e.kind == "openai_compatible" && e.id != "ollama")
+                .find(|e| e.enabled && e.kind == "openai_compatible" && has_usable_key(&e.id))
         })
-        .ok_or_else(|| "请先在设置中配置并填写支持视觉识别的大模型 API Key".to_string())?;
+        .or_else(|| {
+            cfg.engines
+                .iter()
+                .find(|e| e.kind == "openai_compatible" && e.id != "ollama" && has_usable_key(&e.id))
+        })
+        .ok_or_else(|| "请先在「翻译与大模型」中为支持视觉识别的模型填写 API Key，或在「截图 OCR」中选择对应模型".to_string())?;
 
     let api_key = if engine.id == "ollama" {
         None

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Keyboard, RotateCcw } from "lucide-react";
+import { Keyboard, RotateCcw, X } from "lucide-react";
 
 interface ShortcutRecorderProps {
   label: string;
@@ -61,7 +61,7 @@ export function ShortcutRecorder({
         return;
       }
 
-      if (conflictsWith.includes(combo)) {
+      if (conflictsWith.filter(Boolean).includes(combo)) {
         setError(`快捷键 ${combo} 已被其他动作占用`);
         return;
       }
@@ -97,8 +97,23 @@ export function ShortcutRecorder({
             }`}
           >
             <Keyboard className="h-3.5 w-3.5 opacity-70" />
-            <span>{recording ? "按下新快捷键..." : value}</span>
+            <span>{recording ? "按下新快捷键..." : value || "未设置"}</span>
           </button>
+
+          {value && (
+            <button
+              type="button"
+              title="禁用此快捷键"
+              onClick={() => {
+                setError(null);
+                setRecording(false);
+                onChange("");
+              }}
+              className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-red-500"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
 
           {value !== defaultValue && (
             <button

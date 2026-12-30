@@ -521,6 +521,42 @@ export function SettingsWindow() {
                     className="mt-1 h-4 w-4 accent-accent"
                   />
                 </label>
+
+                {config.ocr.fallbackToVision && (
+                  <div className="border-t border-line pt-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-xs font-medium text-ink">
+                          视觉重识使用的模型
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-ink-muted">
+                          请确保所选模型支持图片输入且已填写 API Key；若未填写，将自动尝试其他已配置的模型。
+                        </div>
+                      </div>
+                      <select
+                        value={config.ocr.preferredVisionEngineId ?? "gemini"}
+                        onChange={(e) =>
+                          void updateConfig({
+                            ocr: {
+                              ...config.ocr,
+                              preferredVisionEngineId: e.target.value,
+                            },
+                          })
+                        }
+                        className="shrink-0 rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                      >
+                        {config.engines
+                          .filter((e) => e.kind === "openai_compatible")
+                          .map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.name}
+                              {e.id !== "ollama" && e.hasApiKey ? " (已配置 Key)" : ""}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

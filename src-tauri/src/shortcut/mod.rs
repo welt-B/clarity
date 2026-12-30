@@ -23,8 +23,12 @@ enum Action {
 }
 
 fn register_action(app: &AppHandle, accel: &str, action: Action) -> Result<(), String> {
-    let parsed = Shortcut::from_str(accel)
-        .map_err(|e| format!("无效快捷键 \"{accel}\": {e}"))?;
+    let trimmed = accel.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let parsed = Shortcut::from_str(trimmed)
+        .map_err(|e| format!("无效快捷键 \"{trimmed}\": {e}"))?;
     let handle = app.clone();
 
     app.global_shortcut()
