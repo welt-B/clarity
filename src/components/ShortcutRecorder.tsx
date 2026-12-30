@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Keyboard, RotateCcw, X } from "lucide-react";
+import { useAppStore } from "../stores/appStore";
+import { getMessages } from "../i18n";
 
 interface ShortcutRecorderProps {
   label: string;
@@ -39,6 +41,8 @@ export function ShortcutRecorder({
   conflictsWith = [],
   onChange,
 }: ShortcutRecorderProps) {
+  const uiLanguage = useAppStore((s) => s.config.uiLanguage);
+  const t = getMessages(uiLanguage).shortcuts;
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,12 +61,12 @@ export function ShortcutRecorder({
 
       const combo = formatKeyEvent(e);
       if (!combo) {
-        setError("请至少按住 Ctrl / Alt / Shift 之一并搭配一个按键");
+        setError(t.needModifier);
         return;
       }
 
       if (conflictsWith.filter(Boolean).includes(combo)) {
-        setError(`快捷键 ${combo} 已被其他动作占用`);
+        setError(`${t.conflictPrefix}${combo}`);
         return;
       }
 
@@ -73,7 +77,7 @@ export function ShortcutRecorder({
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [recording, conflictsWith, onChange]);
+  }, [recording, conflictsWith, onChange, t]);
 
   return (
     <div className="glass-card rounded-xl px-4 py-3.5 transition-colors">
@@ -97,13 +101,13 @@ export function ShortcutRecorder({
             }`}
           >
             <Keyboard className="h-3.5 w-3.5 opacity-70" />
-            <span>{recording ? "按下新快捷键..." : value || "未设置"}</span>
+            <span>{recording ? t.recording : value || t.unset}</span>
           </button>
 
           {value && (
             <button
               type="button"
-              title="禁用此快捷键"
+              title={t.disable}
               onClick={() => {
                 setError(null);
                 setRecording(false);
@@ -118,7 +122,7 @@ export function ShortcutRecorder({
           {value !== defaultValue && (
             <button
               type="button"
-              title="恢复默认"
+              title={t.reset}
               onClick={() => {
                 setError(null);
                 setRecording(false);

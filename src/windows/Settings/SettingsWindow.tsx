@@ -21,9 +21,11 @@ import {
   type CloseBehavior,
   type HistoryEntry,
   type ThemeMode,
+  type UiLanguage,
   type UpdateCheckResult,
 } from "../../types";
 import { useAppStore } from "../../stores/appStore";
+import { getMessages } from "../../i18n";
 import { ClarityLogo, LOGO_STYLES } from "../../components/ClarityLogo";
 import { ShortcutRecorder } from "../../components/ShortcutRecorder";
 import {
@@ -38,20 +40,6 @@ import {
 
 type TabId = "general" | "shortcuts" | "engines" | "ocr" | "history";
 
-const NAV_ITEMS: Array<{ id: TabId; label: string; icon: typeof Monitor }> = [
-  { id: "general", label: "常规与外观", icon: Monitor },
-  { id: "shortcuts", label: "自定义快捷键", icon: Keyboard },
-  { id: "engines", label: "翻译与大模型", icon: Cpu },
-  { id: "ocr", label: "截图 OCR", icon: ScanText },
-  { id: "history", label: "历史记录", icon: History },
-];
-
-const ORIGIN_LABEL: Record<string, string> = {
-  selection: "划词",
-  input: "输入",
-  ocr: "截图 OCR",
-};
-
 export function SettingsWindow() {
   const {
     config,
@@ -61,14 +49,34 @@ export function SettingsWindow() {
     setShortcuts,
     updateConfig,
   } = useAppStore();
+  const t = getMessages(config.uiLanguage);
+
   const [activeTab, setActiveTab] = useState<TabId>("general");
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [keySavedMsg, setKeySavedMsg] = useState<string | null>(null);
 
-  // 检查更新状态
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const [historyItems, setHistoryItems] = useState<HistoryEntry[]>([]);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyOrigin, setHistoryOrigin] = useState<string>("all");
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const navItems: Array<{ id: TabId; label: string; icon: typeof Monitor }> = [
+    { id: "general", label: t.nav.general, icon: Monitor },
+    { id: "shortcuts", label: t.nav.shortcuts, icon: Keyboard },
+    { id: "engines", label: t.nav.engines, icon: Cpu },
+    { id: "ocr", label: t.nav.ocr, icon: ScanText },
+    { id: "history", label: t.nav.history, icon: History },
+  ];
+
+  const originLabel: Record<string, string> = {
+    selection: t.history.originSelection,
+    input: t.history.originInput,
+    ocr: t.history.originOcr,
+  };
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
@@ -82,12 +90,6 @@ export function SettingsWindow() {
       setCheckingUpdate(false);
     }
   };
-
-  // 历史记录状态
-  const [historyItems, setHistoryItems] = useState<HistoryEntry[]>([]);
-  const [historyQuery, setHistoryQuery] = useState("");
-  const [historyOrigin, setHistoryOrigin] = useState<string>("all");
-  const [copiedId, setCopiedId] = useState<number | null>(null);
 
   const fetchHistory = useCallback(async () => {
     try {
@@ -117,7 +119,7 @@ export function SettingsWindow() {
     );
     await updateConfig({ engines });
     setKeyDrafts((prev) => ({ ...prev, [engineId]: "" }));
-    setKeySavedMsg(`已安全存入系统凭据管理器 (${masked})`);
+    setKeySavedMsg(t.engines.keySavedToast.replace("{masked}", masked));
     window.setTimeout(() => setKeySavedMsg(null), 2500);
   };
 
@@ -144,7 +146,7 @@ export function SettingsWindow() {
         </div>
 
         <nav className="space-y-1">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+          {navItems.map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
             return (
               <button
@@ -171,20 +173,48 @@ export function SettingsWindow() {
           {activeTab === "general" && (
             <div className="space-y-5">
               <div>
-                <h1 className="text-lg font-semibold">常规与外观</h1>
+                <h1 className="text-lg font-semibold">{t.general.title}</h1>
                 <p className="mt-1 text-xs text-ink-secondary">
-                  自定义主题亮暗色、面板透明度与应用图标风格。
+                  {t.general.subtitle}
                 </p>
               </div>
 
               <div className="glass-card rounded-xl p-4">
-                <div className="text-sm font-medium">主题模式</div>
+                <div className="text-sm font-medium">{t.general.language}</div>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { id: "zh-CN", label: "简体中文" },
+                      { id: "en", label: "English" },
+                    ] as Array<{ id: UiLanguage; label: string }>
+                  ).map(({ id, label }) => {
+                    const active = (config.uiLanguage ?? "zh-CN") === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => void updateConfig({ uiLanguage: id })}
+                        className={`rounded-lg border px-3 py-2 text-xs font-medium transition-all ${
+                          active
+                            ? "border-accent bg-accent-soft text-accent"
+                            : "border-line bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="glass-card rounded-xl p-4">
+                <div className="text-sm font-medium">{t.general.theme}</div>
                 <div className="mt-3 grid grid-cols-3 gap-2.5">
                   {(
                     [
-                      { id: "system", label: "跟随系统", icon: Monitor },
-                      { id: "light", label: "浅色", icon: Sun },
-                      { id: "dark", label: "深色", icon: Moon },
+                      { id: "system", label: t.general.themeSystem, icon: Monitor },
+                      { id: "light", label: t.general.themeLight, icon: Sun },
+                      { id: "dark", label: t.general.themeDark, icon: Moon },
                     ] as Array<{ id: ThemeMode; label: string; icon: typeof Sun }>
                   ).map(({ id, label, icon: Icon }) => {
                     const active = config.theme === id;
@@ -210,9 +240,11 @@ export function SettingsWindow() {
               <div className="glass-card rounded-xl p-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-sm font-medium">透明毛玻璃面板</div>
+                    <div className="text-sm font-medium">
+                      {t.general.translucentTitle}
+                    </div>
                     <div className="mt-0.5 text-xs text-ink-secondary">
-                      开启后主窗口与翻译弹窗将启用 Windows Mica / Acrylic 透明效果；关闭可获得更清晰的纯色背景。
+                      {t.general.translucentDesc}
                     </div>
                   </div>
 
@@ -237,12 +269,12 @@ export function SettingsWindow() {
               </div>
 
               <div className="glass-card rounded-xl p-4">
-                <div className="text-sm font-medium">点击关闭按钮时</div>
+                <div className="text-sm font-medium">{t.general.closeTitle}</div>
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
                   {(
                     [
-                      { id: "minimize", label: "最小化到系统托盘" },
-                      { id: "exit", label: "直接退出软件" },
+                      { id: "minimize", label: t.general.closeMinimize },
+                      { id: "exit", label: t.general.closeExit },
                     ] as Array<{ id: CloseBehavior; label: string }>
                   ).map(({ id, label }) => {
                     const active = config.closeBehavior === id;
@@ -265,13 +297,14 @@ export function SettingsWindow() {
               </div>
 
               <div className="glass-card rounded-xl p-4">
-                <div className="text-sm font-medium">应用图标风格</div>
+                <div className="text-sm font-medium">{t.general.logoTitle}</div>
                 <p className="mt-0.5 text-xs text-ink-secondary">
-                  切换后立即同步到窗口左上角、系统托盘与翻译弹窗。
+                  {t.general.logoDesc}
                 </p>
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
                   {LOGO_STYLES.map((item) => {
                     const active = config.logoStyle === item.id;
+                    const logoText = t.logos[item.id];
                     return (
                       <button
                         key={item.id}
@@ -286,10 +319,10 @@ export function SettingsWindow() {
                         <ClarityLogo style={item.id} size={40} className="shrink-0" />
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-ink">
-                            {item.name}
+                            {logoText.name}
                           </div>
                           <div className="mt-0.5 truncate text-[11px] text-ink-muted">
-                            {item.desc}
+                            {logoText.desc}
                           </div>
                         </div>
                       </button>
@@ -301,11 +334,16 @@ export function SettingsWindow() {
               <div className="glass-card rounded-xl p-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-sm font-medium">版本与更新</div>
+                    <div className="text-sm font-medium">
+                      {t.general.updateTitle}
+                    </div>
                     <div className="mt-0.5 text-xs text-ink-secondary">
-                      当前版本 <span className="font-mono">v{pkg.version}</span>
+                      {t.general.currentVersion}{" "}
+                      <span className="font-mono">v{pkg.version}</span>
                       {updateResult && !updateResult.hasUpdate && (
-                        <span className="ml-2 text-emerald-500">· 已是最新版本</span>
+                        <span className="ml-2 text-emerald-500">
+                          · {t.general.upToDate}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -320,7 +358,11 @@ export function SettingsWindow() {
                     ) : (
                       <RefreshCw className="h-3.5 w-3.5" />
                     )}
-                    <span>{checkingUpdate ? "检查中…" : "检查更新"}</span>
+                    <span>
+                      {checkingUpdate
+                        ? t.general.checkingUpdate
+                        : t.general.checkUpdate}
+                    </span>
                   </button>
                 </div>
 
@@ -332,7 +374,7 @@ export function SettingsWindow() {
                   <div className="mt-3 rounded-lg border border-accent/30 bg-accent-soft/50 p-3">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-xs font-semibold text-ink">
-                        发现新版本 v{updateResult.latestVersion}
+                        {t.general.newVersion} v{updateResult.latestVersion}
                       </span>
                       <button
                         type="button"
@@ -344,7 +386,7 @@ export function SettingsWindow() {
                         className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover"
                       >
                         <Download className="h-3 w-3" />
-                        <span>前往下载</span>
+                        <span>{t.general.download}</span>
                       </button>
                     </div>
                     {updateResult.notes && (
@@ -361,16 +403,16 @@ export function SettingsWindow() {
           {activeTab === "shortcuts" && (
             <div className="space-y-4">
               <div>
-                <h1 className="text-lg font-semibold">自定义全局快捷键</h1>
+                <h1 className="text-lg font-semibold">{t.shortcuts.title}</h1>
                 <p className="mt-1 text-xs text-ink-secondary">
-                  点击右侧按键区域即可录制新组合键，保存后立即热更新注册。
+                  {t.shortcuts.subtitle}
                 </p>
               </div>
 
               <div className="space-y-3">
                 <ShortcutRecorder
-                  label="全局划词翻译"
-                  description="选中任意应用文字后按下，自动取词并弹出翻译窗口"
+                  label={t.shortcuts.selectionLabel}
+                  description={t.shortcuts.selectionDesc}
                   value={config.shortcuts.selectionTranslate}
                   defaultValue={DEFAULT_CONFIG.shortcuts.selectionTranslate}
                   conflictsWith={[
@@ -383,8 +425,8 @@ export function SettingsWindow() {
                 />
 
                 <ShortcutRecorder
-                  label="输入翻译（唤醒空窗）"
-                  description="快速唤出翻译弹窗，手动输入或粘贴待翻译内容"
+                  label={t.shortcuts.inputLabel}
+                  description={t.shortcuts.inputDesc}
                   value={config.shortcuts.inputTranslate}
                   defaultValue={DEFAULT_CONFIG.shortcuts.inputTranslate}
                   conflictsWith={[
@@ -397,8 +439,8 @@ export function SettingsWindow() {
                 />
 
                 <ShortcutRecorder
-                  label="截图 OCR 翻译"
-                  description="框选屏幕区域，离线提取文字并弹出翻译结果"
+                  label={t.shortcuts.ocrLabel}
+                  description={t.shortcuts.ocrDesc}
                   value={config.shortcuts.screenshotOcr}
                   defaultValue={DEFAULT_CONFIG.shortcuts.screenshotOcr}
                   conflictsWith={[
@@ -417,9 +459,9 @@ export function SettingsWindow() {
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h1 className="text-lg font-semibold">翻译与大模型引擎</h1>
+                  <h1 className="text-lg font-semibold">{t.engines.title}</h1>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    内置免费翻译源，也可填入自己的 API Key 接入 OpenAI 兼容模型。
+                    {t.engines.subtitle}
                   </p>
                 </div>
                 {keySavedMsg && (
@@ -438,10 +480,10 @@ export function SettingsWindow() {
                           <span className="text-sm font-medium">{engine.name}</span>
                           <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-muted">
                             {engine.kind === "free_web"
-                              ? "免 Key"
+                              ? t.engines.freeWeb
                               : engine.kind === "dictionary"
-                                ? "词典"
-                                : "OpenAI 兼容"}
+                                ? t.engines.dictionary
+                                : t.engines.openaiCompatible}
                           </span>
                         </div>
                         {engine.model && (
@@ -478,7 +520,9 @@ export function SettingsWindow() {
                     {engine.id === "custom" && (
                       <div className="mt-3 grid grid-cols-1 gap-2 border-t border-line pt-3 sm:grid-cols-3">
                         <label className="space-y-1">
-                          <span className="text-[10px] text-ink-muted">显示名称</span>
+                          <span className="text-[10px] text-ink-muted">
+                            {t.engines.displayName}
+                          </span>
                           <input
                             type="text"
                             value={engine.name}
@@ -490,7 +534,7 @@ export function SettingsWindow() {
                               );
                               void updateConfig({ engines });
                             }}
-                            placeholder="如 OpenRouter"
+                            placeholder={t.engines.displayNamePlaceholder}
                             className="w-full rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                           />
                         </label>
@@ -545,8 +589,11 @@ export function SettingsWindow() {
                             }
                             placeholder={
                               engine.hasApiKey
-                                ? `已保存 ${engine.maskedKey}，输入可覆盖`
-                                : "输入 API Key（安全写入系统凭据管理器）"
+                                ? t.engines.keyPlaceholderSet.replace(
+                                    "{masked}",
+                                    engine.maskedKey ?? ""
+                                  )
+                                : t.engines.keyPlaceholderEmpty
                             }
                             className="flex-1 rounded-lg border border-line bg-surface-subtle px-3 py-1.5 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                           />
@@ -555,7 +602,7 @@ export function SettingsWindow() {
                             onClick={() => void handleSaveApiKey(engine.id)}
                             className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
                           >
-                            保存 Key
+                            {t.engines.saveKey}
                           </button>
                           {engine.hasApiKey && (
                             <button
@@ -563,7 +610,7 @@ export function SettingsWindow() {
                               onClick={() => void handleClearApiKey(engine.id)}
                               className="rounded-lg border border-line px-2.5 py-1.5 text-xs text-ink-secondary hover:bg-surface-subtle"
                             >
-                              清除
+                              {t.engines.clearKey}
                             </button>
                           )}
                         </div>
@@ -577,9 +624,9 @@ export function SettingsWindow() {
           {activeTab === "ocr" && (
             <div className="space-y-4">
               <div>
-                <h1 className="text-lg font-semibold">截图 OCR 设置</h1>
+                <h1 className="text-lg font-semibold">{t.ocr.title}</h1>
                 <p className="mt-1 text-xs text-ink-secondary">
-                  默认使用 Windows 系统自带 OCR 离线识别，无需额外下载模型。
+                  {t.ocr.subtitle}
                 </p>
               </div>
 
@@ -587,10 +634,10 @@ export function SettingsWindow() {
                 <label className="flex cursor-pointer items-start justify-between gap-4">
                   <div>
                     <div className="text-sm font-medium">
-                      允许使用视觉模型重新识别（复杂排版 / 艺术字）
+                      {t.ocr.visionToggleTitle}
                     </div>
                     <div className="mt-0.5 text-xs text-ink-secondary">
-                      开启后，可在翻译弹窗中一键将截图发送给视觉模型识别并翻译。
+                      {t.ocr.visionToggleDesc}
                     </div>
                   </div>
                   <input
@@ -610,10 +657,10 @@ export function SettingsWindow() {
                     <div className="flex items-center justify-between gap-4">
                       <div>
                         <div className="text-xs font-medium text-ink">
-                          视觉重识使用的模型
+                          {t.ocr.visionModelTitle}
                         </div>
                         <div className="mt-0.5 text-[11px] text-ink-muted">
-                          请确保所选模型支持图片输入且已填写 API Key；若未填写，将自动尝试其他已配置的模型。
+                          {t.ocr.visionModelDesc}
                         </div>
                       </div>
                       <select
@@ -633,7 +680,9 @@ export function SettingsWindow() {
                           .map((e) => (
                             <option key={e.id} value={e.id}>
                               {e.name}
-                              {e.id !== "ollama" && e.hasApiKey ? " (已配置 Key)" : ""}
+                              {e.id !== "ollama" && e.hasApiKey
+                                ? t.ocr.hasKeyTag
+                                : ""}
                             </option>
                           ))}
                       </select>
@@ -648,9 +697,9 @@ export function SettingsWindow() {
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h1 className="text-lg font-semibold">翻译历史记录</h1>
+                  <h1 className="text-lg font-semibold">{t.history.title}</h1>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    自动保存本地翻译记录，支持搜索、筛选与清空。
+                    {t.history.subtitle}
                   </p>
                 </div>
 
@@ -663,7 +712,7 @@ export function SettingsWindow() {
                     className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs text-ink-secondary transition-colors hover:border-red-500/40 hover:text-red-500"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>清空历史</span>
+                    <span>{t.history.clearAll}</span>
                   </button>
                 )}
               </div>
@@ -675,7 +724,7 @@ export function SettingsWindow() {
                     type="text"
                     value={historyQuery}
                     onChange={(e) => setHistoryQuery(e.target.value)}
-                    placeholder="搜索原文或译文…"
+                    placeholder={t.history.searchPlaceholder}
                     className="w-full rounded-lg border border-line bg-surface-subtle py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                   />
                 </div>
@@ -684,10 +733,10 @@ export function SettingsWindow() {
                   onChange={(e) => setHistoryOrigin(e.target.value)}
                   className="rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 text-xs text-ink-secondary focus:border-accent focus:outline-none"
                 >
-                  <option value="all">全部来源</option>
-                  <option value="selection">划词翻译</option>
-                  <option value="input">输入翻译</option>
-                  <option value="ocr">截图 OCR</option>
+                  <option value="all">{t.history.filterAll}</option>
+                  <option value="selection">{t.history.filterSelection}</option>
+                  <option value="input">{t.history.filterInput}</option>
+                  <option value="ocr">{t.history.filterOcr}</option>
                 </select>
               </div>
 
@@ -695,10 +744,10 @@ export function SettingsWindow() {
                 <div className="glass-card flex h-44 flex-col items-center justify-center rounded-xl text-center">
                   <History className="h-6 w-6 text-ink-muted" />
                   <div className="mt-2 text-xs font-medium text-ink-secondary">
-                    暂无匹配的历史记录
+                    {t.history.emptyTitle}
                   </div>
                   <div className="mt-1 text-[11px] text-ink-muted">
-                    划词、输入或截图 OCR 的翻译结果将自动保存在这里
+                    {t.history.emptyDesc}
                   </div>
                 </div>
               ) : (
@@ -715,7 +764,7 @@ export function SettingsWindow() {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 text-[10px] text-ink-muted">
                               <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-medium text-ink-secondary">
-                                {ORIGIN_LABEL[entry.origin] ?? entry.origin}
+                                {originLabel[entry.origin] ?? entry.origin}
                               </span>
                               <span>{entry.createdAt}</span>
                             </div>
@@ -732,7 +781,7 @@ export function SettingsWindow() {
                             {primaryText && (
                               <button
                                 type="button"
-                                title="复制译文"
+                                title={t.history.copyResult}
                                 onClick={() => {
                                   void navigator.clipboard.writeText(primaryText);
                                   setCopiedId(entry.id);
@@ -749,7 +798,7 @@ export function SettingsWindow() {
                             )}
                             <button
                               type="button"
-                              title="删除"
+                              title={t.history.delete}
                               onClick={() => {
                                 void deleteHistoryEntry(entry.id).then(() =>
                                   setHistoryItems((prev) =>

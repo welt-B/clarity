@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { closeScreenshotOverlay, submitScreenshotRegion } from "../../lib/tauri";
+import { useAppStore } from "../../stores/appStore";
+import { getMessages } from "../../i18n";
 
 interface Rect {
   startX: number;
@@ -9,6 +11,8 @@ interface Rect {
 }
 
 export function ScreenshotOverlay() {
+  const uiLanguage = useAppStore((s) => s.config.uiLanguage);
+  const t = getMessages(uiLanguage).screenshot;
   const [rect, setRect] = useState<Rect | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -67,7 +71,7 @@ export function ScreenshotOverlay() {
       }}
     >
       <div className="pointer-events-none fixed left-1/2 top-6 -translate-x-1/2 rounded-full border border-white/20 bg-black/65 px-4 py-1.5 text-xs text-white backdrop-blur-md">
-        拖拽框选区域进行 OCR 翻译 · 按 <kbd className="font-mono">Esc</kbd> 取消
+        {t.hint}
       </div>
 
       {normalized && normalized.w > 2 && normalized.h > 2 && (

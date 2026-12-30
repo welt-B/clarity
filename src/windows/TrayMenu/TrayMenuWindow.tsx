@@ -1,18 +1,20 @@
 import { useEffect } from "react";
 import { Languages, LayoutDashboard, Power, ScanText } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "../../stores/appStore";
+import { getMessages } from "../../i18n";
 import { ClarityLogo } from "../../components/ClarityLogo";
 import {
   hideTrayMenu,
+  isTauriEnv,
   openSettingsWindow,
   quitApp,
   triggerScreenshotFlow,
 } from "../../lib/tauri";
-import { invoke } from "@tauri-apps/api/core";
-import { isTauriEnv } from "../../lib/tauri";
 
 export function TrayMenuWindow() {
   const { config } = useAppStore();
+  const t = getMessages(config.uiLanguage).tray;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -63,7 +65,7 @@ export function TrayMenuWindow() {
         >
           <span className="flex items-center gap-2">
             <Languages className="h-3.5 w-3.5 text-ink-secondary" />
-            <span>打开翻译弹窗</span>
+            <span>{t.openPopup}</span>
           </span>
           {config.shortcuts.inputTranslate && (
             <kbd className="font-mono text-[10px] text-ink-muted">
@@ -79,7 +81,7 @@ export function TrayMenuWindow() {
         >
           <span className="flex items-center gap-2">
             <ScanText className="h-3.5 w-3.5 text-ink-secondary" />
-            <span>截图 OCR 翻译</span>
+            <span>{t.screenshot}</span>
           </span>
           {config.shortcuts.screenshotOcr && (
             <kbd className="font-mono text-[10px] text-ink-muted">
@@ -94,7 +96,7 @@ export function TrayMenuWindow() {
           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-ink transition-colors hover:bg-surface-subtle"
         >
           <LayoutDashboard className="h-3.5 w-3.5 text-ink-secondary" />
-          <span>打开主面板</span>
+          <span>{t.openMain}</span>
         </button>
       </div>
 
@@ -106,7 +108,7 @@ export function TrayMenuWindow() {
         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-red-500 transition-colors hover:bg-red-500/10"
       >
         <Power className="h-3.5 w-3.5" />
-        <span>退出 Clarity</span>
+        <span>{t.quit}</span>
       </button>
     </div>
   );

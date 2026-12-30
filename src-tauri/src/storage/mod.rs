@@ -48,6 +48,10 @@ fn default_close_behavior() -> String {
     "minimize".to_string()
 }
 
+fn default_ui_language() -> String {
+    "zh-CN".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
@@ -58,6 +62,8 @@ pub struct AppConfig {
     pub logo_style: String,
     #[serde(default = "default_close_behavior")]
     pub close_behavior: String,
+    #[serde(default = "default_ui_language")]
+    pub ui_language: String,
     pub shortcuts: ShortcutConfig,
     pub default_source_lang: String,
     pub default_target_lang: String,
@@ -72,6 +78,7 @@ impl Default for AppConfig {
             translucent_panel: false,
             logo_style: default_logo_style(),
             close_behavior: default_close_behavior(),
+            ui_language: default_ui_language(),
             shortcuts: ShortcutConfig {
                 selection_translate: "Alt+D".to_string(),
                 input_translate: "Alt+T".to_string(),

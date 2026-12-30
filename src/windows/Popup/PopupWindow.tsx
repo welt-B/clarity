@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { LANGUAGE_OPTIONS, type DictEntry, type TranslationResult } from "../../types";
 import { useAppStore } from "../../stores/appStore";
+import { getMessages } from "../../i18n";
 import { ClarityLogo } from "../../components/ClarityLogo";
 import {
   hidePopupWindow,
@@ -50,6 +51,7 @@ interface OcrPopupPayload {
 
 export function PopupWindow() {
   const { config, pinned, setPinned } = useAppStore();
+  const t = getMessages(config.uiLanguage).popup;
   const [sourceText, setSourceText] = useState("");
   const [sourceLang, setSourceLang] = useState(config.defaultSourceLang);
   const [targetLang, setTargetLang] = useState(config.defaultTargetLang);
@@ -336,7 +338,7 @@ export function PopupWindow() {
         <div className="flex items-center gap-1">
           <button
             type="button"
-            title={`截图 OCR (${config.shortcuts.screenshotOcr})`}
+            title={`${t.screenshotTip} (${config.shortcuts.screenshotOcr || t.unset})`}
             onClick={() => void triggerScreenshotFlow()}
             className="rounded-md p-1.5 text-ink-secondary transition-colors hover:bg-surface-subtle hover:text-ink"
           >
@@ -344,7 +346,7 @@ export function PopupWindow() {
           </button>
           <button
             type="button"
-            title="打开设置"
+            title={t.openSettings}
             onClick={() => void openSettingsWindow()}
             className="rounded-md p-1.5 text-ink-secondary transition-colors hover:bg-surface-subtle hover:text-ink"
           >
@@ -352,7 +354,7 @@ export function PopupWindow() {
           </button>
           <button
             type="button"
-            title={pinned ? "取消钉住" : "钉住弹窗"}
+            title={pinned ? t.unpin : t.pin}
             onClick={() => void togglePin()}
             className={`rounded-md p-1.5 transition-colors ${
               pinned
@@ -364,7 +366,7 @@ export function PopupWindow() {
           </button>
           <button
             type="button"
-            title="隐藏 (Esc)"
+            title={t.hide}
             onClick={() => {
               clearPopupState();
               void hidePopupWindow();
@@ -388,7 +390,7 @@ export function PopupWindow() {
               void runTranslate(sourceText, sourceLang, targetLang, "input");
             }
           }}
-          placeholder="输入文字按 Enter 翻译，或选中文本后按快捷键划词翻译…"
+          placeholder={t.placeholder}
           rows={3}
           className="w-full resize-none bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted focus:outline-none"
         />
@@ -408,7 +410,7 @@ export function PopupWindow() {
             >
               {LANGUAGE_OPTIONS.map((lang) => (
                 <option key={lang.code} value={lang.code}>
-                  {lang.label}
+                  {lang.code === "auto" ? t.autoDetect : lang.label}
                 </option>
               ))}
             </select>
@@ -416,7 +418,7 @@ export function PopupWindow() {
             <button
               type="button"
               onClick={handleSwapLang}
-              title="互换语言"
+              title={t.swapLang}
               className="rounded-md p-1 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink"
             >
               <ArrowLeftRight className="h-3.5 w-3.5" />
@@ -429,7 +431,7 @@ export function PopupWindow() {
             >
               {LANGUAGE_OPTIONS.map((lang) => (
                 <option key={lang.code} value={lang.code}>
-                  {lang.code === "auto" ? "中英自动互译" : lang.label}
+                  {lang.code === "auto" ? t.autoPair : lang.label}
                 </option>
               ))}
             </select>
@@ -448,12 +450,12 @@ export function PopupWindow() {
                 ) : (
                   <ScanText className="h-3 w-3" />
                 )}
-                <span>视觉重识</span>
+                <span>{t.visionRetry}</span>
               </button>
             )}
             <button
               type="button"
-              title="朗读原文"
+              title={t.speak}
               disabled={!sourceText.trim()}
               onClick={() => speakText(sourceText, dictEntry?.audioUrl)}
               className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink disabled:opacity-40"
@@ -468,7 +470,7 @@ export function PopupWindow() {
               disabled={!sourceText.trim()}
               className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
             >
-              <span>翻译</span>
+              <span>{t.translate}</span>
               <CornerDownLeft className="h-3 w-3" />
             </button>
           </div>
@@ -482,11 +484,11 @@ export function PopupWindow() {
             <Languages className="h-5 w-5" />
           </div>
           <p className="mt-3 text-xs font-medium text-ink-secondary">
-            输入文字或按快捷键划词翻译
+            {t.emptyTitle}
           </p>
           <p className="mt-1 text-[11px] text-ink-muted">
-            划词：{config.shortcuts.selectionTranslate || "未设置"} · 截图 OCR：
-            {config.shortcuts.screenshotOcr || "未设置"}
+            {t.selectionShort}: {config.shortcuts.selectionTranslate || t.unset} ·{" "}
+            {t.ocrShort}: {config.shortcuts.screenshotOcr || t.unset}
           </p>
         </main>
       ) : (
@@ -509,7 +511,7 @@ export function PopupWindow() {
                 <button
                   type="button"
                   onClick={() => speakText(dictEntry.word, dictEntry.audioUrl)}
-                  title="播放发音"
+                  title={t.playAudio}
                   className="rounded-md p-1 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
@@ -594,7 +596,7 @@ export function PopupWindow() {
                         className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-surface-subtle hover:text-ink"
                       >
                         <RotateCw className="h-3 w-3" />
-                        <span>重试</span>
+                        <span>{t.retry}</span>
                       </button>
                     )}
                     {result.text && (
@@ -608,12 +610,12 @@ export function PopupWindow() {
                         {copied ? (
                           <>
                             <Check className="h-3 w-3 text-emerald-500" />
-                            <span className="text-emerald-500">已复制</span>
+                            <span className="text-emerald-500">{t.copied}</span>
                           </>
                         ) : (
                           <>
                             <Copy className="h-3 w-3" />
-                            <span>复制</span>
+                            <span>{t.copy}</span>
                           </>
                         )}
                       </button>
@@ -625,12 +627,12 @@ export function PopupWindow() {
                   <div className="border-t border-line px-3 py-2.5 text-sm leading-relaxed text-ink">
                     {result.status === "error" ? (
                       <span className="text-xs text-red-500">
-                        {result.error ?? "翻译失败"}
+                        {result.error ?? t.failed}
                       </span>
                     ) : result.text ? (
                       <span className="whitespace-pre-wrap">{result.text}</span>
                     ) : (
-                      <span className="text-xs text-ink-muted">正在翻译…</span>
+                      <span className="text-xs text-ink-muted">{t.translating}</span>
                     )}
                   </div>
                 )}
