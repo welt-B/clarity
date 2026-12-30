@@ -70,7 +70,7 @@ pub fn apply_logo_icon(app: &AppHandle, style: &str) {
 pub fn apply_window_vibrancy(app: &AppHandle, enabled: bool) {
     #[cfg(target_os = "windows")]
     {
-        use window_vibrancy::{apply_acrylic, apply_mica, clear_acrylic, clear_mica};
+        use window_vibrancy::{apply_mica, clear_mica};
         if let Some(main_win) = app.get_webview_window("main") {
             if enabled {
                 let _ = apply_mica(&main_win, None);
@@ -80,9 +80,9 @@ pub fn apply_window_vibrancy(app: &AppHandle, enabled: bool) {
         }
         if let Some(popup_win) = app.get_webview_window("popup") {
             if enabled {
-                let _ = apply_acrylic(&popup_win, None);
+                let _ = apply_mica(&popup_win, None);
             } else {
-                let _ = clear_acrylic(&popup_win);
+                let _ = clear_mica(&popup_win);
             }
         }
     }
