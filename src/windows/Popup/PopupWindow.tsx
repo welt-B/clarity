@@ -321,16 +321,19 @@ export function PopupWindow() {
 
   return (
     <div className="glass-panel flex h-full w-full flex-col overflow-hidden rounded-2xl border border-line shadow-2xl">
-      {/* 顶部栏（可拖拽） */}
-      <header className="drag-region flex items-center justify-between border-b border-line px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
+      {/* 顶部栏（Tauri 原生拖拽） */}
+      <header
+        data-tauri-drag-region
+        className="flex cursor-move select-none items-center justify-between border-b border-line px-3.5 py-2.5"
+      >
+        <div className="pointer-events-none flex items-center gap-2">
           <ClarityLogo style={config.logoStyle} size={22} />
           <span className="text-xs font-semibold tracking-tight text-ink">
             Clarity
           </span>
         </div>
 
-        <div className="no-drag flex items-center gap-1">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             title={`截图 OCR (${config.shortcuts.screenshotOcr})`}
@@ -513,6 +516,11 @@ export function PopupWindow() {
                 </button>
               </div>
               <div className="space-y-2 border-t border-line px-3 py-2.5 text-xs leading-relaxed">
+                {dictEntry.zhExplain && (
+                  <div className="rounded-lg bg-accent-soft/60 px-2.5 py-2 text-xs font-medium leading-relaxed text-ink">
+                    {dictEntry.zhExplain}
+                  </div>
+                )}
                 {dictEntry.meanings.map((m, idx) => (
                   <div key={`${m.partOfSpeech}-${idx}`}>
                     <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">

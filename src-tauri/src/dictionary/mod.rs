@@ -20,6 +20,8 @@ pub struct DictEntry {
     pub phonetic: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zh_explain: Option<String>,
     pub meanings: Vec<DictMeaning>,
 }
 
@@ -33,10 +35,43 @@ pub fn is_single_english_word(text: &str) -> bool {
         .all(|c| c.is_ascii_alphabetic() || c == '-' || c == '\'')
 }
 
+async fn lookup_youdao_zh(word: &str) -> Option<String> {
+    let client = Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(6))
+        .build()
+        .ok()?;
+    let resp = client
+        .get("https://dict.youdao.com/suggest")
+        .query(&[("num", "1"), ("doctype", "json"), ("q", word.trim())])
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let data: Value = resp.json().await.ok()?;
+    let entry = data
+        .get("data")
+        .and_then(|d| d.get("entries"))
+        .and_then(|e| e.get(0))?;
+    let matched_word = entry.get("entry").and_then(|v| v.as_str()).unwrap_or("");
+    if !matched_word.eq_ignore_ascii_case(word.trim()) {
+        return None;
+    }
+    entry
+        .get("explain")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 pub async fn lookup_free_dictionary(word: &str) -> Result<Option<DictEntry>, String> {
     if !is_single_english_word(word) {
         return Ok(None);
     }
+
+    let zh_explain = lookup_youdao_zh(word).await;
 
     let client = Client::builder()
         .timeout(Duration::from_secs(8))
@@ -47,17 +82,27 @@ pub async fn lookup_free_dictionary(word: &str) -> Result<Option<DictEntry>, Str
         "https://api.dictionaryapi.dev/api/v2/entries/en/{}",
         word.trim().to_lowercase()
     );
-    let resp = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| format!("词典请求失败: {e}"))?;
+    let resp = match client.get(url).send().await {
+        Ok(r) => r,
+        Err(_) => {
+            return Ok(zh_explain.map(|zh| DictEntry {
+                word: word.trim().to_string(),
+                phonetic: None,
+                audio_url: None,
+                zh_explain: Some(zh),
+                meanings: Vec::new(),
+            }));
+        }
+    };
 
-    if resp.status().as_u16() == 404 {
-        return Ok(None);
-    }
-    if !resp.status().is_success() {
-        return Err(format!("词典返回 HTTP {}", resp.status()));
+    if resp.status().as_u16() == 404 || !resp.status().is_success() {
+        return Ok(zh_explain.map(|zh| DictEntry {
+            word: word.trim().to_string(),
+            phonetic: None,
+            audio_url: None,
+            zh_explain: Some(zh),
+            meanings: Vec::new(),
+        }));
     }
 
     let data: Value = resp
@@ -130,7 +175,7 @@ pub async fn lookup_free_dictionary(word: &str) -> Result<Option<DictEntry>, Str
         }
     }
 
-    if meanings.is_empty() {
+    if meanings.is_empty() && zh_explain.is_none() {
         return Ok(None);
     }
 
@@ -138,6 +183,7 @@ pub async fn lookup_free_dictionary(word: &str) -> Result<Option<DictEntry>, Str
         word: entry_word,
         phonetic,
         audio_url,
+        zh_explain,
         meanings,
     }))
 }

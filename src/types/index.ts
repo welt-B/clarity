@@ -72,6 +72,7 @@ export interface DictEntry {
   word: string;
   phonetic?: string;
   audioUrl?: string;
+  zhExplain?: string;
   meanings: DictMeaning[];
 }
 
