@@ -146,6 +146,16 @@ impl Default for AppConfig {
                     masked_key: None,
                 },
                 EngineConfig {
+                    id: "custom".into(),
+                    name: "自定义模型".into(),
+                    kind: "openai_compatible".into(),
+                    enabled: false,
+                    base_url: Some("https://openrouter.ai/api/v1".into()),
+                    model: Some("openai/gpt-4o-mini".into()),
+                    has_api_key: false,
+                    masked_key: None,
+                },
+                EngineConfig {
                     id: "freedict".into(),
                     name: "Free Dictionary".into(),
                     kind: "dictionary".into(),
@@ -179,6 +189,28 @@ pub fn load_config(app: &AppHandle) -> AppConfig {
         .ok()
         .and_then(|s| serde_json::from_str::<AppConfig>(&s).ok())
         .unwrap_or_default();
+
+    // 兼容旧配置文件：自动补齐新增的自定义模型条目
+    if !cfg.engines.iter().any(|e| e.id == "custom") {
+        let insert_pos = cfg
+            .engines
+            .iter()
+            .position(|e| e.kind == "dictionary")
+            .unwrap_or(cfg.engines.len());
+        cfg.engines.insert(
+            insert_pos,
+            EngineConfig {
+                id: "custom".into(),
+                name: "自定义模型".into(),
+                kind: "openai_compatible".into(),
+                enabled: false,
+                base_url: Some("https://openrouter.ai/api/v1".into()),
+                model: Some("openai/gpt-4o-mini".into()),
+                has_api_key: false,
+                masked_key: None,
+            },
+        );
+    }
 
     // 从系统凭据管理器同步掩码状态，绝不在 config.json 中存明文 Key
     for engine in &mut cfg.engines {

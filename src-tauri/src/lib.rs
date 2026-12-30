@@ -93,7 +93,7 @@ pub fn run() {
             // 注册系统托盘菜单
             let show_popup = MenuItem::with_id(app, "show_popup", "打开翻译弹窗", true, None::<&str>)?;
             let screenshot = MenuItem::with_id(app, "screenshot", "截图 OCR 翻译", true, None::<&str>)?;
-            let settings = MenuItem::with_id(app, "settings", "设置与历史", true, None::<&str>)?;
+            let settings = MenuItem::with_id(app, "settings", "打开主面板", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出 Clarity", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_popup, &screenshot, &settings, &quit])?;
 
@@ -164,7 +164,7 @@ pub fn run() {
                 });
             }
 
-            // 关闭 main 设置窗时，根据用户设置决定最小化到托盘还是直接退出
+            // 关闭 main 设置窗时，根据用户设置决定最小化到托盘还是直接退出整个应用
             if let Some(main_win) = handle.get_webview_window("main") {
                 let win_clone = main_win.clone();
                 let app_clone = handle.clone();
@@ -174,8 +174,10 @@ pub fn run() {
                             .state::<CloseBehaviorExit>()
                             .0
                             .load(Ordering::Relaxed);
-                        if !should_exit {
-                            api.prevent_close();
+                        api.prevent_close();
+                        if should_exit {
+                            app_clone.exit(0);
+                        } else {
                             let _ = win_clone.hide();
                         }
                     }

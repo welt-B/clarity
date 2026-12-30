@@ -392,6 +392,62 @@ export function SettingsWindow() {
                       </button>
                     </div>
 
+                    {engine.id === "custom" && (
+                      <div className="mt-3 grid grid-cols-1 gap-2 border-t border-line pt-3 sm:grid-cols-3">
+                        <label className="space-y-1">
+                          <span className="text-[10px] text-ink-muted">显示名称</span>
+                          <input
+                            type="text"
+                            value={engine.name}
+                            onChange={(e) => {
+                              const engines = config.engines.map((item) =>
+                                item.id === engine.id
+                                  ? { ...item, name: e.target.value }
+                                  : item
+                              );
+                              void updateConfig({ engines });
+                            }}
+                            placeholder="如 OpenRouter"
+                            className="w-full rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[10px] text-ink-muted">Base URL</span>
+                          <input
+                            type="text"
+                            value={engine.baseUrl ?? ""}
+                            onChange={(e) => {
+                              const engines = config.engines.map((item) =>
+                                item.id === engine.id
+                                  ? { ...item, baseUrl: e.target.value }
+                                  : item
+                              );
+                              void updateConfig({ engines });
+                            }}
+                            placeholder="https://openrouter.ai/api/v1"
+                            className="w-full rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[10px] text-ink-muted">Model</span>
+                          <input
+                            type="text"
+                            value={engine.model ?? ""}
+                            onChange={(e) => {
+                              const engines = config.engines.map((item) =>
+                                item.id === engine.id
+                                  ? { ...item, model: e.target.value }
+                                  : item
+                              );
+                              void updateConfig({ engines });
+                            }}
+                            placeholder="openai/gpt-4o-mini"
+                            className="w-full rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                          />
+                        </label>
+                      </div>
+                    )}
+
                     {engine.kind === "openai_compatible" &&
                       engine.id !== "ollama" && (
                         <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">

@@ -142,6 +142,15 @@ export const DEFAULT_CONFIG: AppConfig = {
       hasApiKey: false,
     },
     {
+      id: "custom",
+      name: "自定义模型",
+      kind: "openai_compatible",
+      enabled: false,
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: "openai/gpt-4o-mini",
+      hasApiKey: false,
+    },
+    {
       id: "freedict",
       name: "Free Dictionary",
       kind: "dictionary",
