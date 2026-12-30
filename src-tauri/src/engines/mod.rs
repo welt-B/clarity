@@ -250,23 +250,21 @@ fn extract_between<'a>(src: &'a str, start: &str, end: &str) -> Option<&'a str> 
     Some(&rest[..e])
 }
 
-async fn translate_bing(
+async fn fetch_bing_session(
     client: &Client,
-    text: &str,
-    source: &str,
-    target: &str,
-) -> Result<String, String> {
+    entry_url: &str,
+) -> Result<(String, String, String, String, String), String> {
     let page_resp = client
-        .get("https://www.bing.com/translator")
+        .get(entry_url)
+        .timeout(Duration::from_secs(10))
         .send()
         .await
-        .map_err(|e| format!("连接 Bing 翻译失败: {e}"))?;
+        .map_err(|e| format!("连接 {entry_url} 失败: {e}"))?;
 
     if !page_resp.status().is_success() {
-        return Err(format!("Bing 页面返回 HTTP {}", page_resp.status()));
+        return Err(format!("{entry_url} 返回 HTTP {}", page_resp.status()));
     }
 
-    // 跟随重定向后的实际域名（如国内网络会重定向到 https://cn.bing.com）
     let final_origin = page_resp.url().origin().ascii_serialization();
     let cookie_header = page_resp
         .headers()
@@ -282,9 +280,9 @@ async fn translate_bing(
         .await
         .map_err(|e| format!("读取 Bing 页面失败: {e}"))?;
 
-    // 提取 IG、key 和 token（params_AbusePreventionHelper=[key,"token",expiry]）
     let ig = extract_between(&html, "IG:\"", "\"")
-        .ok_or_else(|| "未能解析 Bing IG 参数".to_string())?;
+        .ok_or_else(|| "未能解析 Bing IG 参数".to_string())?
+        .to_string();
     let helper = extract_between(&html, "var params_AbusePreventionHelper = [", "];")
         .ok_or_else(|| "未能解析 Bing 令牌参数".to_string())?;
 
@@ -293,12 +291,43 @@ async fn translate_bing(
         .next()
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "Bing key 解析失败".to_string())?;
+        .ok_or_else(|| "Bing key 解析失败".to_string())?
+        .to_string();
     let token = parts
         .next()
         .map(|s| s.trim().trim_matches('"'))
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "Bing token 解析失败".to_string())?;
+        .ok_or_else(|| "Bing token 解析失败".to_string())?
+        .to_string();
+
+    Ok((final_origin, cookie_header, ig, key, token))
+}
+
+async fn translate_bing(
+    client: &Client,
+    text: &str,
+    source: &str,
+    target: &str,
+) -> Result<String, String> {
+    // 优先直连国内版 cn.bing.com（无代理时更快更稳），失败时自动尝试国际版 www.bing.com
+    let mut last_err = String::new();
+    let mut session = None;
+    for entry in [
+        "https://cn.bing.com/translator",
+        "https://www.bing.com/translator",
+    ] {
+        match fetch_bing_session(client, entry).await {
+            Ok(s) => {
+                session = Some(s);
+                break;
+            }
+            Err(e) => {
+                last_err = e;
+            }
+        }
+    }
+
+    let (final_origin, cookie_header, ig, key, token) = session.ok_or(last_err)?;
 
     let from = bing_lang_code(source);
     let to = bing_lang_code(target);
@@ -312,8 +341,8 @@ async fn translate_bing(
             ("fromLang", from),
             ("to", to),
             ("text", text),
-            ("token", token),
-            ("key", key),
+            ("token", &token),
+            ("key", &key),
             ("tryFetchingGenderDebiasedTranslations", "true"),
         ]);
 
