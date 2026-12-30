@@ -1,4 +1,5 @@
 use crate::selection::capture_selected_text;
+use crate::show_popup_window;
 use crate::storage::ShortcutConfig;
 use std::str::FromStr;
 use tauri::{AppHandle, Emitter, Manager};
@@ -36,20 +37,14 @@ fn register_action(app: &AppHandle, accel: &str, action: Action) -> Result<(), S
                     let app_bg = handle.clone();
                     std::thread::spawn(move || {
                         let captured = capture_selected_text();
-                        if let Some(win) = app_bg.get_webview_window("popup") {
-                            let _ = win.show();
-                            let _ = win.set_focus();
-                        }
+                        show_popup_window(&app_bg);
                         if let Some(text) = captured {
                             let _ = app_bg.emit("popup-source-text", text);
                         }
                     });
                 }
                 Action::InputTranslate => {
-                    if let Some(win) = handle.get_webview_window("popup") {
-                        let _ = win.show();
-                        let _ = win.set_focus();
-                    }
+                    show_popup_window(&handle);
                     let _ = handle.emit("popup-focus-input", ());
                 }
                 Action::ScreenshotOcr => {

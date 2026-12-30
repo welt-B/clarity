@@ -30,6 +30,7 @@
         "url": "index.html?window=popup",
         "width": 440,
         "height": 520,
+        "center": true,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,

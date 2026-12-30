@@ -76,6 +76,23 @@ export function PopupWindow() {
   });
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const clearPopupState = useCallback(() => {
+    activeRequestRef.current = "";
+    currentMetaRef.current = {
+      text: "",
+      sourceLang: config.defaultSourceLang,
+      targetLang: config.defaultTargetLang,
+      origin: "input",
+      saved: false,
+    };
+    setSourceText("");
+    setResults([]);
+    setDictEntry(null);
+    setFromScreenshot(false);
+    setOcrNotice(null);
+    setVisionLoading(false);
+  }, [config.defaultSourceLang, config.defaultTargetLang]);
+
   const speakText = useCallback((text: string, audioUrl?: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
@@ -241,6 +258,9 @@ export function PopupWindow() {
       listen("popup-focus-input", () => {
         textareaRef.current?.focus();
       }),
+      listen("popup-cleared", () => {
+        clearPopupState();
+      }),
     ];
 
     return () => {
@@ -248,18 +268,19 @@ export function PopupWindow() {
         void p.then((fn) => fn());
       }
     };
-  }, [runTranslate, sourceLang, targetLang]);
+  }, [runTranslate, sourceLang, targetLang, clearPopupState]);
 
-  // Esc 隐藏弹窗
+  // Esc 隐藏弹窗并清空内容
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        clearPopupState();
         void hidePopupWindow();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [clearPopupState]);
 
   const togglePin = async () => {
     const next = !pinned;
@@ -341,7 +362,10 @@ export function PopupWindow() {
           <button
             type="button"
             title="隐藏 (Esc)"
-            onClick={() => void hidePopupWindow()}
+            onClick={() => {
+              clearPopupState();
+              void hidePopupWindow();
+            }}
             className="rounded-md p-1.5 text-ink-secondary transition-colors hover:bg-surface-subtle hover:text-ink"
           >
             <X className="h-3.5 w-3.5" />

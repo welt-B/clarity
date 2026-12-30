@@ -12,11 +12,33 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, WindowEvent,
+    AppHandle, Emitter, Manager, WindowEvent,
 };
 
 pub struct PopupPinState(pub AtomicBool);
+pub struct PopupCenteredOnce(pub AtomicBool);
 pub struct CloseBehaviorExit(pub AtomicBool);
+
+pub fn show_popup_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("popup") {
+        let already_centered = app
+            .state::<PopupCenteredOnce>()
+            .0
+            .swap(true, Ordering::Relaxed);
+        if !already_centered {
+            let _ = win.center();
+        }
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+pub fn hide_popup_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("popup") {
+        let _ = win.hide();
+        let _ = app.emit("popup-cleared", ());
+    }
+}
 
 fn load_logo_image(style: &str) -> Option<tauri::image::Image<'static>> {
     let bytes: &[u8] = match style {
@@ -74,6 +96,7 @@ pub fn apply_window_vibrancy(app: &AppHandle, enabled: bool) {
 pub fn run() {
     tauri::Builder::default()
         .manage(PopupPinState(AtomicBool::new(false)))
+        .manage(PopupCenteredOnce(AtomicBool::new(false)))
         .manage(CloseBehaviorExit(AtomicBool::new(false)))
         .manage(screenshot::ScreenshotState::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -108,10 +131,7 @@ pub fn run() {
             tray_builder
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show_popup" => {
-                        if let Some(w) = app.get_webview_window("popup") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
+                        show_popup_window(app);
                     }
                     "screenshot" => {
                         if let Some(w) = app.get_webview_window("screenshot") {
@@ -136,10 +156,7 @@ pub fn run() {
                     } = event
                     {
                         let app = tray.app_handle();
-                        if let Some(w) = app.get_webview_window("popup") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
+                        show_popup_window(app);
                     }
                 })
                 .build(app)?;
@@ -150,15 +167,14 @@ pub fn run() {
             // 注册用户自定义全局快捷键
             let _ = shortcut::apply_shortcuts(&handle, &cfg.shortcuts);
 
-            // popup 未钉住时，失焦自动隐藏
+            // popup 未钉住时，失焦自动隐藏并通知前端清空输入与结果
             if let Some(popup_win) = handle.get_webview_window("popup") {
-                let win_clone = popup_win.clone();
                 let app_clone = handle.clone();
                 popup_win.on_window_event(move |event| {
                     if let WindowEvent::Focused(false) = event {
                         let pinned = app_clone.state::<PopupPinState>().0.load(Ordering::Relaxed);
                         if !pinned {
-                            let _ = win_clone.hide();
+                            hide_popup_window(&app_clone);
                         }
                     }
                 });

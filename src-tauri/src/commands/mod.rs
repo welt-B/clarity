@@ -5,7 +5,10 @@ use crate::ocr;
 use crate::screenshot::{self, ScreenshotState};
 use crate::shortcut::apply_shortcuts;
 use crate::storage::{self, AppConfig, ShortcutConfig};
-use crate::{apply_logo_icon, apply_window_vibrancy, CloseBehaviorExit, PopupPinState};
+use crate::{
+    apply_logo_icon, apply_window_vibrancy, hide_popup_window, show_popup_window,
+    CloseBehaviorExit, PopupPinState,
+};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -79,6 +82,10 @@ pub fn translate_text(
 
 #[tauri::command]
 pub fn show_window(app: AppHandle, label: String) {
+    if label == "popup" {
+        show_popup_window(&app);
+        return;
+    }
     if let Some(win) = app.get_webview_window(&label) {
         let _ = win.show();
         let _ = win.set_focus();
@@ -87,6 +94,10 @@ pub fn show_window(app: AppHandle, label: String) {
 
 #[tauri::command]
 pub fn hide_window(app: AppHandle, label: String) {
+    if label == "popup" {
+        hide_popup_window(&app);
+        return;
+    }
     if let Some(win) = app.get_webview_window(&label) {
         let _ = win.hide();
     }

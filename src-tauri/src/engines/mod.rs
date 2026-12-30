@@ -59,7 +59,7 @@ fn lang_label(code: &str) -> &str {
 fn bing_lang_code(code: &str) -> &str {
     match code {
         "zh-CN" => "zh-Hans",
-        "auto" => "",
+        "auto" => "auto-detect",
         other => other,
     }
 }
@@ -178,7 +178,14 @@ async fn translate_google(
     let sl = if source == "auto" { "auto" } else { source };
     let resp = client
         .get("https://translate.googleapis.com/translate_a/single")
-        .query(&[("client", "gtx"), ("sl", sl), ("tl", target), ("dt", "t"), ("q", text)])
+        .query(&[
+            ("client", "gtx"),
+            ("sl", sl),
+            ("tl", target),
+            ("dt", "t"),
+            ("dt", "bd"),
+            ("q", text),
+        ])
         .send()
         .await
         .map_err(|e| format!("网络请求失败: {e}"))?;
@@ -201,11 +208,46 @@ async fn translate_google(
         }
     }
 
+    // 查单词/短语时附加 dt=bd 返回的多词性释义（例如 noun / verb / adj）
+    let mut dict_lines = Vec::new();
+    if let Some(dict_groups) = data.get(1).and_then(|v| v.as_array()) {
+        for group in dict_groups.iter().take(5) {
+            let pos = group.get(0).and_then(|v| v.as_str()).unwrap_or("");
+            let terms: Vec<&str> = group
+                .get(1)
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|t| t.as_str())
+                        .take(5)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !pos.is_empty() && !terms.is_empty() {
+                dict_lines.push(format!("[{pos}] {}", terms.join("；")));
+            }
+        }
+    }
+
+    if !dict_lines.is_empty() {
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(&dict_lines.join("\n"));
+    }
+
     if out.is_empty() {
         Err("未获取到译文内容".into())
     } else {
         Ok(out)
     }
+}
+
+fn extract_between<'a>(src: &'a str, start: &str, end: &str) -> Option<&'a str> {
+    let s = src.find(start)? + start.len();
+    let rest = &src[s..];
+    let e = rest.find(end)?;
+    Some(&rest[..e])
 }
 
 async fn translate_bing(
@@ -214,35 +256,55 @@ async fn translate_bing(
     source: &str,
     target: &str,
 ) -> Result<String, String> {
-    let auth_resp = client
-        .get("https://edge.microsoft.com/translate/auth")
+    let page_resp = client
+        .get("https://www.bing.com/translator")
         .send()
         .await
-        .map_err(|e| format!("获取 Bing 令牌失败: {e}"))?;
+        .map_err(|e| format!("连接 Bing 翻译失败: {e}"))?;
 
-    if !auth_resp.status().is_success() {
-        return Err(format!("Bing 令牌接口 HTTP {}", auth_resp.status()));
+    if !page_resp.status().is_success() {
+        return Err(format!("Bing 页面返回 HTTP {}", page_resp.status()));
     }
 
-    let token = auth_resp
+    let html = page_resp
         .text()
         .await
-        .map_err(|e| format!("读取 Bing 令牌失败: {e}"))?;
+        .map_err(|e| format!("读取 Bing 页面失败: {e}"))?;
+
+    // 提取 IG、key 和 token（params_AbusePreventionHelper=[key,"token",expiry]）
+    let ig = extract_between(&html, "IG:\"", "\"")
+        .ok_or_else(|| "未能解析 Bing IG 参数".to_string())?;
+    let helper = extract_between(&html, "var params_AbusePreventionHelper = [", "];")
+        .ok_or_else(|| "未能解析 Bing 令牌参数".to_string())?;
+
+    let mut parts = helper.splitn(3, ',');
+    let key = parts
+        .next()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Bing key 解析失败".to_string())?;
+    let token = parts
+        .next()
+        .map(|s| s.trim().trim_matches('"'))
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Bing token 解析失败".to_string())?;
 
     let from = bing_lang_code(source);
     let to = bing_lang_code(target);
 
-    let mut req = client
-        .post("https://api-edge.cognitive.microsofttranslator.com/translate")
-        .bearer_auth(token.trim())
-        .query(&[("api-version", "3.0"), ("to", to)]);
-
-    if !from.is_empty() {
-        req = req.query(&[("from", from)]);
-    }
-
-    let resp = req
-        .json(&json!([{ "Text": text }]))
+    let url = format!("https://www.bing.com/ttranslatev3?isVertical=1&IG={ig}&IID=translator.5023.1");
+    let resp = client
+        .post(url)
+        .header("Referer", "https://www.bing.com/translator")
+        .header("Origin", "https://www.bing.com")
+        .form(&[
+            ("fromLang", from),
+            ("to", to),
+            ("text", text),
+            ("token", token),
+            ("key", key),
+            ("tryFetchingGenderDebiasedTranslations", "true"),
+        ])
         .send()
         .await
         .map_err(|e| format!("Bing 翻译请求失败: {e}"))?;
