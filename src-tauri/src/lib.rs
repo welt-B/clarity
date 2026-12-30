@@ -19,6 +19,24 @@ pub struct PopupPinState(pub AtomicBool);
 pub struct PopupCenteredOnce(pub AtomicBool);
 pub struct CloseBehaviorExit(pub AtomicBool);
 
+pub fn apply_ui_language(app: &AppHandle, ui_language: &str) {
+    let is_en = ui_language == "en";
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.set_title(if is_en {
+            "Clarity Settings"
+        } else {
+            "Clarity 设置"
+        });
+    }
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_tooltip(Some(if is_en {
+            "Clarity Translator"
+        } else {
+            "Clarity 翻译"
+        }));
+    }
+}
+
 pub fn show_popup_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("popup") {
         let already_centered = app
@@ -187,8 +205,9 @@ pub fn run() {
                 });
             }
 
-            // 同步启动时的窗口图标
+            // 同步启动时的窗口图标与界面语言标题
             apply_logo_icon(&handle, &cfg.logo_style);
+            apply_ui_language(&handle, &cfg.ui_language);
 
             // 注册用户自定义全局快捷键
             let _ = shortcut::apply_shortcuts(&handle, &cfg.shortcuts);

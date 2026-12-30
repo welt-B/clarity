@@ -20,7 +20,7 @@ English | [简体中文](README.zh-CN.md)
 - **System Integration & Appearance**:
   - Secure API key storage in **Windows Credential Manager** via `keyring` (never written to plaintext config files).
   - Customizable global shortcuts (with conflict check and disable option).
-  - Light / dark / follow-system themes, optional translucent Windows **Mica** panel (solid opaque by default), close-to-tray or exit-on-close behavior, single-instance protection, and 4 selectable Clarity icon styles synced across the window and system tray.
+  - Light / dark / follow-system themes, switchable **English / 简体中文** UI, optional translucent Windows **Mica** panel (solid opaque by default), close-to-tray or exit-on-close behavior, custom rounded tray menu, update check, single-instance protection, and 4 selectable Clarity icon styles synced across the window and system tray.
 
 ## Installation
 
@@ -36,7 +36,7 @@ Download the latest Windows installer (`.exe` recommended) from [Releases](https
 | Input Translate | `Alt+T` |
 | Screenshot OCR | `Alt+S` |
 
-All shortcuts can be customized or disabled in **Settings → 自定义快捷键**.
+All shortcuts can be customized or disabled in **Settings → Shortcuts**.
 
 ## Development
 

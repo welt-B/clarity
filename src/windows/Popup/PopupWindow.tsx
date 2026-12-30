@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { LANGUAGE_OPTIONS, type DictEntry, type TranslationResult } from "../../types";
 import { useAppStore } from "../../stores/appStore";
-import { getMessages } from "../../i18n";
+import { getEngineDisplayName, getMessages } from "../../i18n";
 import { ClarityLogo } from "../../components/ClarityLogo";
 import {
   hidePopupWindow,
@@ -568,7 +568,12 @@ export function PopupWindow() {
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5" />
                     )}
-                    <span>{result.engineName}</span>
+                    <span>
+                      {getEngineDisplayName(
+                        { id: result.engineId, name: result.engineName },
+                        config.uiLanguage
+                      )}
+                    </span>
                     {(result.status === "loading" ||
                       result.status === "streaming") && (
                       <Loader2 className="h-3 w-3 animate-spin text-accent" />

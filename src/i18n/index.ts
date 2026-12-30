@@ -260,3 +260,19 @@ export const MESSAGES = {
 export function getMessages(lang: UiLanguage | undefined) {
   return lang === "en" ? MESSAGES.en : MESSAGES["zh-CN"];
 }
+
+export function getEngineDisplayName(
+  engine: { id: string; name: string },
+  lang: UiLanguage | undefined
+): string {
+  const isEn = lang === "en";
+  if (engine.id === "bing") return isEn ? "Bing Translate" : "Bing 翻译";
+  if (engine.id === "google") return isEn ? "Google Translate" : "Google 翻译";
+  if (engine.id === "ollama") return isEn ? "Ollama (Local)" : "Ollama (本地)";
+  if (engine.id === "custom") {
+    if (engine.name === "自定义模型" || engine.name === "Custom Model") {
+      return isEn ? "Custom Model" : "自定义模型";
+    }
+  }
+  return engine.name;
+}

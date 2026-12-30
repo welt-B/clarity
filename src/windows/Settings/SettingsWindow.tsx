@@ -25,7 +25,7 @@ import {
   type UpdateCheckResult,
 } from "../../types";
 import { useAppStore } from "../../stores/appStore";
-import { getMessages } from "../../i18n";
+import { getEngineDisplayName, getMessages } from "../../i18n";
 import { ClarityLogo, LOGO_STYLES } from "../../components/ClarityLogo";
 import { ShortcutRecorder } from "../../components/ShortcutRecorder";
 import {
@@ -477,7 +477,9 @@ export function SettingsWindow() {
                     <div className="flex items-center justify-between gap-4">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium">{engine.name}</span>
+                          <span className="text-sm font-medium">
+                            {getEngineDisplayName(engine, config.uiLanguage)}
+                          </span>
                           <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-muted">
                             {engine.kind === "free_web"
                               ? t.engines.freeWeb
@@ -679,7 +681,7 @@ export function SettingsWindow() {
                           .filter((e) => e.kind === "openai_compatible")
                           .map((e) => (
                             <option key={e.id} value={e.id}>
-                              {e.name}
+                              {getEngineDisplayName(e, config.uiLanguage)}
                               {e.id !== "ollama" && e.hasApiKey
                                 ? t.ocr.hasKeyTag
                                 : ""}

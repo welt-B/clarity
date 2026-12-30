@@ -7,8 +7,8 @@ use crate::shortcut::apply_shortcuts;
 use crate::storage::{self, AppConfig, ShortcutConfig};
 use crate::updater::{self, UpdateCheckResult};
 use crate::{
-    apply_logo_icon, apply_window_vibrancy, hide_popup_window, show_popup_window,
-    CloseBehaviorExit, PopupPinState,
+    apply_logo_icon, apply_ui_language, apply_window_vibrancy, hide_popup_window,
+    show_popup_window, CloseBehaviorExit, PopupPinState,
 };
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -34,6 +34,7 @@ pub fn save_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
     storage::save_config(&app, &config)?;
     apply_window_vibrancy(&app, config.translucent_panel);
     apply_logo_icon(&app, &config.logo_style);
+    apply_ui_language(&app, &config.ui_language);
     app.state::<CloseBehaviorExit>()
         .0
         .store(config.close_behavior == "exit", Ordering::Relaxed);
