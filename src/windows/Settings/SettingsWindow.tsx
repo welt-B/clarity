@@ -1,19 +1,29 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  Check,
+  Copy,
   Cpu,
   History,
   Keyboard,
   Monitor,
   Moon,
   ScanText,
+  Search,
   ShieldCheck,
-  Sparkles,
   Sun,
+  Trash2,
 } from "lucide-react";
-import { DEFAULT_CONFIG, type ThemeMode } from "../../types";
+import { DEFAULT_CONFIG, type HistoryEntry, type ThemeMode } from "../../types";
 import { useAppStore } from "../../stores/appStore";
+import { ClarityLogo, LOGO_STYLES } from "../../components/ClarityLogo";
 import { ShortcutRecorder } from "../../components/ShortcutRecorder";
-import { deleteEngineApiKey, setEngineApiKey } from "../../lib/tauri";
+import {
+  clearHistory,
+  deleteEngineApiKey,
+  deleteHistoryEntry,
+  listHistory,
+  setEngineApiKey,
+} from "../../lib/tauri";
 
 type TabId = "general" | "shortcuts" | "engines" | "ocr" | "history";
 
@@ -25,11 +35,49 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; icon: typeof Monitor }> = [
   { id: "history", label: "历史记录", icon: History },
 ];
 
+const ORIGIN_LABEL: Record<string, string> = {
+  selection: "划词",
+  input: "输入",
+  ocr: "截图 OCR",
+};
+
 export function SettingsWindow() {
-  const { config, setTheme, setTranslucentPanel, setShortcuts, updateConfig } = useAppStore();
-  const [activeTab, setActiveTab] = useState<TabId>("shortcuts");
+  const {
+    config,
+    setTheme,
+    setTranslucentPanel,
+    setLogoStyle,
+    setShortcuts,
+    updateConfig,
+  } = useAppStore();
+  const [activeTab, setActiveTab] = useState<TabId>("general");
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [keySavedMsg, setKeySavedMsg] = useState<string | null>(null);
+
+  // 历史记录状态
+  const [historyItems, setHistoryItems] = useState<HistoryEntry[]>([]);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyOrigin, setHistoryOrigin] = useState<string>("all");
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const fetchHistory = useCallback(async () => {
+    try {
+      const items = await listHistory({
+        query: historyQuery,
+        origin: historyOrigin === "all" ? undefined : historyOrigin,
+        limit: 150,
+      });
+      setHistoryItems(items);
+    } catch {
+      setHistoryItems([]);
+    }
+  }, [historyQuery, historyOrigin]);
+
+  useEffect(() => {
+    if (activeTab === "history") {
+      void fetchHistory();
+    }
+  }, [activeTab, fetchHistory]);
 
   const handleSaveApiKey = async (engineId: string) => {
     const raw = (keyDrafts[engineId] ?? "").trim();
@@ -59,9 +107,7 @@ export function SettingsWindow() {
       {/* 左侧导航栏 */}
       <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-surface-subtle/50 p-3">
         <div className="mb-5 flex items-center gap-2.5 px-2.5 pt-1">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent">
-            <Sparkles className="h-4 w-4" />
-          </div>
+          <ClarityLogo style={config.logoStyle} size={28} />
           <div>
             <div className="text-sm font-semibold tracking-tight">Clarity</div>
             <div className="text-[11px] text-ink-muted">v0.1.0</div>
@@ -108,7 +154,7 @@ export function SettingsWindow() {
               <div>
                 <h1 className="text-lg font-semibold">常规与外观</h1>
                 <p className="mt-1 text-xs text-ink-secondary">
-                  自定义主题亮暗色与窗口面板透明度。
+                  自定义主题亮暗色、面板透明度与应用图标风格。
                 </p>
               </div>
 
@@ -162,10 +208,46 @@ export function SettingsWindow() {
                   >
                     <span
                       className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                        config.translucentPanel ? "translate-x-[18px]" : "translate-x-0.5"
+                        config.translucentPanel
+                          ? "translate-x-[18px]"
+                          : "translate-x-0.5"
                       }`}
                     />
                   </button>
+                </div>
+              </div>
+
+              <div className="glass-card rounded-xl p-4">
+                <div className="text-sm font-medium">应用图标风格</div>
+                <p className="mt-0.5 text-xs text-ink-secondary">
+                  选择你喜欢的 Clarity 徽标样式，切换后立即应用到主窗口与翻译弹窗。
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  {LOGO_STYLES.map((item) => {
+                    const active = config.logoStyle === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => void setLogoStyle(item.id)}
+                        className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
+                          active
+                            ? "border-accent bg-accent-soft/60 ring-1 ring-accent/30"
+                            : "border-line bg-surface-subtle hover:border-line-strong"
+                        }`}
+                      >
+                        <ClarityLogo style={item.id} size={40} className="shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-ink">
+                            {item.name}
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-ink-muted">
+                            {item.desc}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -280,7 +362,9 @@ export function SettingsWindow() {
                       >
                         <span
                           className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                            engine.enabled ? "translate-x-[18px]" : "translate-x-0.5"
+                            engine.enabled
+                              ? "translate-x-[18px]"
+                              : "translate-x-0.5"
                           }`}
                         />
                       </button>
@@ -365,22 +449,128 @@ export function SettingsWindow() {
 
           {activeTab === "history" && (
             <div className="space-y-4">
-              <div>
-                <h1 className="text-lg font-semibold">翻译历史记录</h1>
-                <p className="mt-1 text-xs text-ink-secondary">
-                  自动保存本地翻译记录，支持搜索、筛选与清空。
-                </p>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-lg font-semibold">翻译历史记录</h1>
+                  <p className="mt-1 text-xs text-ink-secondary">
+                    自动保存本地翻译记录，支持搜索、筛选与清空。
+                  </p>
+                </div>
+
+                {historyItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void clearHistory().then(() => setHistoryItems([]));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs text-ink-secondary transition-colors hover:border-red-500/40 hover:text-red-500"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>清空历史</span>
+                  </button>
+                )}
               </div>
 
-              <div className="glass-card flex h-44 flex-col items-center justify-center rounded-xl text-center">
-                <History className="h-6 w-6 text-ink-muted" />
-                <div className="mt-2 text-xs font-medium text-ink-secondary">
-                  暂无历史记录
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    type="text"
+                    value={historyQuery}
+                    onChange={(e) => setHistoryQuery(e.target.value)}
+                    placeholder="搜索原文或译文…"
+                    className="w-full rounded-lg border border-line bg-surface-subtle py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                  />
                 </div>
-                <div className="mt-1 text-[11px] text-ink-muted">
-                  划词、输入或截图 OCR 的翻译结果将自动保存在这里
-                </div>
+                <select
+                  value={historyOrigin}
+                  onChange={(e) => setHistoryOrigin(e.target.value)}
+                  className="rounded-lg border border-line bg-surface-subtle px-2.5 py-1.5 text-xs text-ink-secondary focus:border-accent focus:outline-none"
+                >
+                  <option value="all">全部来源</option>
+                  <option value="selection">划词翻译</option>
+                  <option value="input">输入翻译</option>
+                  <option value="ocr">截图 OCR</option>
+                </select>
               </div>
+
+              {historyItems.length === 0 ? (
+                <div className="glass-card flex h-44 flex-col items-center justify-center rounded-xl text-center">
+                  <History className="h-6 w-6 text-ink-muted" />
+                  <div className="mt-2 text-xs font-medium text-ink-secondary">
+                    暂无匹配的历史记录
+                  </div>
+                  <div className="mt-1 text-[11px] text-ink-muted">
+                    划词、输入或截图 OCR 的翻译结果将自动保存在这里
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {historyItems.map((entry) => {
+                    const primaryText = entry.results[0]?.text ?? "";
+                    const copied = copiedId === entry.id;
+                    return (
+                      <article
+                        key={entry.id}
+                        className="glass-card rounded-xl p-3.5"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 text-[10px] text-ink-muted">
+                              <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-medium text-ink-secondary">
+                                {ORIGIN_LABEL[entry.origin] ?? entry.origin}
+                              </span>
+                              <span>{entry.createdAt}</span>
+                            </div>
+                            <p className="mt-1.5 text-xs font-medium text-ink">
+                              {entry.sourceText}
+                            </p>
+                            {primaryText && (
+                              <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                                {primaryText}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {primaryText && (
+                              <button
+                                type="button"
+                                title="复制译文"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(primaryText);
+                                  setCopiedId(entry.id);
+                                  window.setTimeout(() => setCopiedId(null), 1500);
+                                }}
+                                className="rounded-md p-1.5 text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                              >
+                                {copied ? (
+                                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              title="删除"
+                              onClick={() => {
+                                void deleteHistoryEntry(entry.id).then(() =>
+                                  setHistoryItems((prev) =>
+                                    prev.filter((i) => i.id !== entry.id)
+                                  )
+                                );
+                              }}
+                              className="rounded-md p-1.5 text-ink-muted hover:bg-surface-subtle hover:text-red-500"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

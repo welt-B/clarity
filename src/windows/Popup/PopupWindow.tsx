@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowLeftRight,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
@@ -13,27 +14,23 @@ import {
   RotateCw,
   ScanText,
   Settings,
-  Sparkles,
   Volume2,
   X,
 } from "lucide-react";
-import { LANGUAGE_OPTIONS, type TranslationResult } from "../../types";
+import { LANGUAGE_OPTIONS, type DictEntry, type TranslationResult } from "../../types";
 import { useAppStore } from "../../stores/appStore";
+import { ClarityLogo } from "../../components/ClarityLogo";
 import {
   hidePopupWindow,
   isTauriEnv,
+  lookupDictionary,
   openSettingsWindow,
   retryOcrWithVision,
+  saveHistoryEntry,
   setPopupPinned,
   translateText,
   triggerScreenshotFlow,
 } from "../../lib/tauri";
-
-interface OcrPopupPayload {
-  text: string;
-  fromScreenshot: boolean;
-  error?: string;
-}
 
 interface TranslationEventPayload {
   requestId: string;
@@ -45,30 +42,87 @@ interface TranslationEventPayload {
   elapsedMs?: number;
 }
 
+interface OcrPopupPayload {
+  text: string;
+  fromScreenshot: boolean;
+  error?: string;
+}
+
 export function PopupWindow() {
   const { config, pinned, setPinned } = useAppStore();
   const [sourceText, setSourceText] = useState("");
   const [sourceLang, setSourceLang] = useState(config.defaultSourceLang);
   const [targetLang, setTargetLang] = useState(config.defaultTargetLang);
   const [results, setResults] = useState<TranslationResult[]>([]);
+  const [dictEntry, setDictEntry] = useState<DictEntry | null>(null);
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [fromScreenshot, setFromScreenshot] = useState(false);
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [visionLoading, setVisionLoading] = useState(false);
   const activeRequestRef = useRef<string>("");
+  const currentMetaRef = useRef<{
+    text: string;
+    sourceLang: string;
+    targetLang: string;
+    origin: "selection" | "input" | "ocr";
+    saved: boolean;
+  }>({
+    text: "",
+    sourceLang: "auto",
+    targetLang: "auto",
+    origin: "input",
+    saved: false,
+  });
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const speakText = useCallback((text: string, audioUrl?: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+
+    if (audioUrl) {
+      const audio = new Audio(audioUrl);
+      audio.play().catch(() => {
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(trimmed);
+          window.speechSynthesis.speak(utter);
+        }
+      });
+      return;
+    }
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(trimmed);
+      window.speechSynthesis.speak(utter);
+    }
+  }, []);
+
   const runTranslate = useCallback(
-    async (text: string, sLang = sourceLang, tLang = targetLang) => {
+    async (
+      text: string,
+      sLang = sourceLang,
+      tLang = targetLang,
+      origin: "selection" | "input" | "ocr" = "input"
+    ) => {
       const trimmed = text.trim();
       if (!trimmed) {
         setResults([]);
+        setDictEntry(null);
         return;
       }
 
       const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       activeRequestRef.current = requestId;
+      currentMetaRef.current = {
+        text: trimmed,
+        sourceLang: sLang,
+        targetLang: tLang,
+        origin,
+        saved: false,
+      };
+      setDictEntry(null);
 
       const enabledEngines = config.engines.filter(
         (e) => e.enabled && e.kind !== "dictionary"
@@ -87,6 +141,20 @@ export function PopupWindow() {
         return;
       }
 
+      // 并发查询词典（仅英文单词时后端会真正发起请求）
+      const dictEnabled = config.engines.some(
+        (e) => e.id === "freedict" && e.enabled
+      );
+      if (dictEnabled) {
+        void lookupDictionary(trimmed)
+          .then((entry) => {
+            if (activeRequestRef.current === requestId && entry) {
+              setDictEntry(entry);
+            }
+          })
+          .catch(() => {});
+      }
+
       await translateText({
         requestId,
         text: trimmed,
@@ -97,7 +165,36 @@ export function PopupWindow() {
     [config.engines, sourceLang, targetLang]
   );
 
-  // 监听后端流式翻译结果、全局划词唤醒、聚焦事件
+  // 全部引擎完成后自动写入 SQLite 历史记录
+  useEffect(() => {
+    if (!isTauriEnv() || results.length === 0 || currentMetaRef.current.saved) {
+      return;
+    }
+    const allFinished = results.every(
+      (r) => r.status === "done" || r.status === "error"
+    );
+    if (!allFinished) return;
+
+    const valid = results
+      .filter((r) => r.status === "done" && r.text.trim())
+      .map((r) => ({
+        engineId: r.engineId,
+        engineName: r.engineName,
+        text: r.text,
+      }));
+    if (valid.length === 0) return;
+
+    currentMetaRef.current.saved = true;
+    void saveHistoryEntry({
+      sourceText: currentMetaRef.current.text,
+      sourceLang: currentMetaRef.current.sourceLang,
+      targetLang: currentMetaRef.current.targetLang,
+      origin: currentMetaRef.current.origin,
+      results: valid,
+    });
+  }, [results]);
+
+  // 监听后端流式翻译结果、全局划词唤醒、截图 OCR 与聚焦事件
   useEffect(() => {
     if (!isTauriEnv()) return;
 
@@ -127,7 +224,7 @@ export function PopupWindow() {
         setFromScreenshot(false);
         setOcrNotice(null);
         setSourceText(incoming);
-        void runTranslate(incoming);
+        void runTranslate(incoming, sourceLang, targetLang, "selection");
       }),
       listen<OcrPopupPayload>("popup-ocr-text", (event) => {
         const p = event.payload;
@@ -135,9 +232,10 @@ export function PopupWindow() {
         setOcrNotice(p.error ?? null);
         setSourceText(p.text);
         if (p.text.trim()) {
-          void runTranslate(p.text);
+          void runTranslate(p.text, sourceLang, targetLang, "ocr");
         } else {
           setResults([]);
+          setDictEntry(null);
         }
       }),
       listen("popup-focus-input", () => {
@@ -150,7 +248,7 @@ export function PopupWindow() {
         void p.then((fn) => fn());
       }
     };
-  }, [runTranslate]);
+  }, [runTranslate, sourceLang, targetLang]);
 
   // Esc 隐藏弹窗
   useEffect(() => {
@@ -176,7 +274,7 @@ export function PopupWindow() {
     setSourceLang(nextS);
     setTargetLang(nextT);
     if (sourceText.trim()) {
-      void runTranslate(sourceText, nextS, nextT);
+      void runTranslate(sourceText, nextS, nextT, currentMetaRef.current.origin);
     }
   };
 
@@ -186,7 +284,7 @@ export function PopupWindow() {
     try {
       const text = await retryOcrWithVision();
       setSourceText(text);
-      void runTranslate(text);
+      void runTranslate(text, sourceLang, targetLang, "ocr");
     } catch (err) {
       setOcrNotice(err instanceof Error ? err.message : String(err));
     } finally {
@@ -205,9 +303,7 @@ export function PopupWindow() {
       {/* 顶部栏（可拖拽） */}
       <header className="drag-region flex items-center justify-between border-b border-line px-3.5 py-2.5">
         <div className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent">
-            <Sparkles className="h-3.5 w-3.5" />
-          </div>
+          <ClarityLogo style={config.logoStyle} size={22} />
           <span className="text-xs font-semibold tracking-tight text-ink">
             Clarity
           </span>
@@ -262,7 +358,7 @@ export function PopupWindow() {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              void runTranslate(sourceText);
+              void runTranslate(sourceText, sourceLang, targetLang, "input");
             }
           }}
           placeholder="输入文字按 Enter 翻译，或选中文本后按快捷键划词翻译…"
@@ -331,13 +427,17 @@ export function PopupWindow() {
             <button
               type="button"
               title="朗读原文"
-              className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink"
+              disabled={!sourceText.trim()}
+              onClick={() => speakText(sourceText, dictEntry?.audioUrl)}
+              className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink disabled:opacity-40"
             >
               <Volume2 className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => void runTranslate(sourceText)}
+              onClick={() =>
+                void runTranslate(sourceText, sourceLang, targetLang, "input")
+              }
               disabled={!sourceText.trim()}
               className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
             >
@@ -349,7 +449,7 @@ export function PopupWindow() {
       </div>
 
       {/* 结果展示区 */}
-      {results.length === 0 ? (
+      {results.length === 0 && !dictEntry ? (
         <main className="flex flex-1 flex-col items-center justify-center p-6 text-center">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-subtle text-ink-muted">
             <Languages className="h-5 w-5" />
@@ -363,6 +463,51 @@ export function PopupWindow() {
         </main>
       ) : (
         <main className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
+          {/* 词典卡片 */}
+          {dictEntry && (
+            <section className="glass-card overflow-hidden rounded-xl">
+              <div className="flex items-center justify-between px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="h-3.5 w-3.5 text-accent" />
+                  <span className="text-xs font-semibold text-ink">
+                    {dictEntry.word}
+                  </span>
+                  {dictEntry.phonetic && (
+                    <span className="font-mono text-[11px] text-ink-muted">
+                      {dictEntry.phonetic}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => speakText(dictEntry.word, dictEntry.audioUrl)}
+                  title="播放发音"
+                  className="rounded-md p-1 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="space-y-2 border-t border-line px-3 py-2.5 text-xs leading-relaxed">
+                {dictEntry.meanings.map((m, idx) => (
+                  <div key={`${m.partOfSpeech}-${idx}`}>
+                    <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
+                      {m.partOfSpeech}
+                    </span>
+                    <span className="text-ink">
+                      {m.definitions.join("；")}
+                    </span>
+                    {m.example && (
+                      <p className="mt-0.5 pl-1 text-[11px] italic text-ink-muted">
+                        “{m.example}”
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 多引擎翻译结果卡片 */}
           {results.map((result) => {
             const expanded = expandedMap[result.engineId] ?? true;
             const copied = copiedId === result.engineId;
@@ -389,21 +534,30 @@ export function PopupWindow() {
                       <ChevronRight className="h-3.5 w-3.5" />
                     )}
                     <span>{result.engineName}</span>
-                    {(result.status === "loading" || result.status === "streaming") && (
+                    {(result.status === "loading" ||
+                      result.status === "streaming") && (
                       <Loader2 className="h-3 w-3 animate-spin text-accent" />
                     )}
-                    {result.elapsedMs !== undefined && result.status === "done" && (
-                      <span className="font-mono text-[10px] text-ink-muted">
-                        {result.elapsedMs}ms
-                      </span>
-                    )}
+                    {result.elapsedMs !== undefined &&
+                      result.status === "done" && (
+                        <span className="font-mono text-[10px] text-ink-muted">
+                          {result.elapsedMs}ms
+                        </span>
+                      )}
                   </button>
 
                   <div className="flex items-center gap-1">
                     {result.status === "error" && (
                       <button
                         type="button"
-                        onClick={() => void runTranslate(sourceText)}
+                        onClick={() =>
+                          void runTranslate(
+                            sourceText,
+                            sourceLang,
+                            targetLang,
+                            currentMetaRef.current.origin
+                          )
+                        }
                         className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-surface-subtle hover:text-ink"
                       >
                         <RotateCw className="h-3 w-3" />
@@ -413,7 +567,9 @@ export function PopupWindow() {
                     {result.text && (
                       <button
                         type="button"
-                        onClick={() => void handleCopy(result.engineId, result.text)}
+                        onClick={() =>
+                          void handleCopy(result.engineId, result.text)
+                        }
                         className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink"
                       >
                         {copied ? (

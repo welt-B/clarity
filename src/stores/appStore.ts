@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
-import type { AppConfig, ShortcutConfig, ThemeMode } from "../types";
+import type { AppConfig, LogoStyle, ShortcutConfig, ThemeMode } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 import {
   isTauriEnv,
@@ -17,6 +17,7 @@ interface AppState {
   init: () => Promise<void>;
   setTheme: (theme: ThemeMode) => Promise<void>;
   setTranslucentPanel: (enabled: boolean) => Promise<void>;
+  setLogoStyle: (logoStyle: LogoStyle) => Promise<void>;
   setShortcuts: (shortcuts: ShortcutConfig) => Promise<void>;
   updateConfig: (patch: Partial<AppConfig>) => Promise<void>;
   setPinned: (pinned: boolean) => void;
@@ -69,6 +70,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     } else {
       await saveConfig(next);
     }
+  },
+
+  setLogoStyle: async (logoStyle) => {
+    const next = { ...get().config, logoStyle };
+    set({ config: next });
+    await saveConfig(next);
   },
 
   setShortcuts: async (shortcuts) => {

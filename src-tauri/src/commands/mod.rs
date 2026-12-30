@@ -1,4 +1,6 @@
+use crate::dictionary::{self, DictEntry};
 use crate::engines::dispatch_translations;
+use crate::history::{self, HistoryEntry, HistoryResultItem};
 use crate::ocr;
 use crate::screenshot::{self, ScreenshotState};
 use crate::shortcut::apply_shortcuts;
@@ -166,4 +168,41 @@ pub async fn retry_ocr_with_vision(app: AppHandle) -> Result<String, String> {
         .ok_or_else(|| "没有可用的最近截图".to_string())?;
 
     ocr::recognize_with_vision_llm(&app, &b64).await
+}
+
+#[tauri::command]
+pub async fn lookup_dictionary(word: String) -> Result<Option<DictEntry>, String> {
+    dictionary::lookup_free_dictionary(&word).await
+}
+
+#[tauri::command]
+pub fn save_history_entry(
+    app: AppHandle,
+    source_text: String,
+    source_lang: String,
+    target_lang: String,
+    origin: String,
+    results: Vec<HistoryResultItem>,
+) -> Result<(), String> {
+    history::insert_entry(&app, &source_text, &source_lang, &target_lang, &origin, &results)
+}
+
+#[tauri::command]
+pub fn list_history(
+    app: AppHandle,
+    query: Option<String>,
+    origin: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<HistoryEntry>, String> {
+    history::list_entries(&app, query.as_deref(), origin.as_deref(), limit)
+}
+
+#[tauri::command]
+pub fn delete_history_entry(app: AppHandle, id: i64) -> Result<(), String> {
+    history::delete_entry(&app, id)
+}
+
+#[tauri::command]
+pub fn clear_history(app: AppHandle) -> Result<(), String> {
+    history::clear_entries(&app)
 }

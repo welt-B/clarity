@@ -1,5 +1,7 @@
 export type ThemeMode = "system" | "light" | "dark";
 
+export type LogoStyle = "monogram" | "classic" | "neon" | "anime";
+
 export type ShortcutAction = "selectionTranslate" | "inputTranslate" | "screenshotOcr";
 
 export interface ShortcutConfig {
@@ -30,6 +32,7 @@ export interface OcrConfig {
 export interface AppConfig {
   theme: ThemeMode;
   translucentPanel: boolean;
+  logoStyle: LogoStyle;
   shortcuts: ShortcutConfig;
   defaultSourceLang: string;
   defaultTargetLang: string;
@@ -56,9 +59,23 @@ export interface HistoryEntry {
   createdAt: string;
 }
 
+export interface DictMeaning {
+  partOfSpeech: string;
+  definitions: string[];
+  example?: string;
+}
+
+export interface DictEntry {
+  word: string;
+  phonetic?: string;
+  audioUrl?: string;
+  meanings: DictMeaning[];
+}
+
 export const DEFAULT_CONFIG: AppConfig = {
   theme: "system",
   translucentPanel: false,
+  logoStyle: "monogram",
   shortcuts: {
     selectionTranslate: "Alt+D",
     inputTranslate: "Alt+T",

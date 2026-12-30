@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppConfig, ShortcutConfig } from "../types";
+import type { AppConfig, DictEntry, HistoryEntry, ShortcutConfig } from "../types";
 import { DEFAULT_CONFIG } from "../types";
 
 export function isTauriEnv(): boolean {
@@ -98,4 +98,43 @@ export async function retryOcrWithVision(): Promise<string> {
     throw new Error("请在桌面客户端中使用视觉模型识别");
   }
   return invoke<string>("retry_ocr_with_vision");
+}
+
+export async function lookupDictionary(word: string): Promise<DictEntry | null> {
+  if (!isTauriEnv()) return null;
+  return invoke<DictEntry | null>("lookup_dictionary", { word });
+}
+
+export async function saveHistoryEntry(params: {
+  sourceText: string;
+  sourceLang: string;
+  targetLang: string;
+  origin: "selection" | "input" | "ocr";
+  results: Array<{ engineId: string; engineName: string; text: string }>;
+}): Promise<void> {
+  if (!isTauriEnv()) return;
+  return invoke<void>("save_history_entry", params);
+}
+
+export async function listHistory(params?: {
+  query?: string;
+  origin?: string;
+  limit?: number;
+}): Promise<HistoryEntry[]> {
+  if (!isTauriEnv()) return [];
+  return invoke<HistoryEntry[]>("list_history", {
+    query: params?.query ?? null,
+    origin: params?.origin ?? null,
+    limit: params?.limit ?? 100,
+  });
+}
+
+export async function deleteHistoryEntry(id: number): Promise<void> {
+  if (!isTauriEnv()) return;
+  return invoke<void>("delete_history_entry", { id });
+}
+
+export async function clearHistory(): Promise<void> {
+  if (!isTauriEnv()) return;
+  return invoke<void>("clear_history");
 }

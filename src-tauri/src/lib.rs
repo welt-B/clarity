@@ -1,5 +1,7 @@
 mod commands;
+mod dictionary;
 mod engines;
+mod history;
 mod ocr;
 mod screenshot;
 mod selection;
@@ -50,7 +52,8 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
 
-            // 加载配置并按用户偏好决定是否启用 Mica / Acrylic 透明毛玻璃
+            // 加载配置并初始化本地历史数据库、按用户偏好决定是否启用毛玻璃
+            history::init_db(&handle);
             let cfg = storage::load_config(&handle);
             apply_window_vibrancy(&handle, cfg.translucent_panel);
 
@@ -150,6 +153,11 @@ pub fn run() {
             commands::open_screenshot_overlay,
             commands::submit_screenshot_region,
             commands::retry_ocr_with_vision,
+            commands::lookup_dictionary,
+            commands::save_history_entry,
+            commands::list_history,
+            commands::delete_history_entry,
+            commands::clear_history,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Clarity");

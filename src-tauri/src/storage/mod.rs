@@ -40,12 +40,18 @@ pub struct OcrConfig {
     pub preferred_vision_engine_id: Option<String>,
 }
 
+fn default_logo_style() -> String {
+    "monogram".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     pub theme: String,
     #[serde(default)]
     pub translucent_panel: bool,
+    #[serde(default = "default_logo_style")]
+    pub logo_style: String,
     pub shortcuts: ShortcutConfig,
     pub default_source_lang: String,
     pub default_target_lang: String,
@@ -58,6 +64,7 @@ impl Default for AppConfig {
         Self {
             theme: "system".to_string(),
             translucent_panel: false,
+            logo_style: default_logo_style(),
             shortcuts: ShortcutConfig {
                 selection_translate: "Alt+D".to_string(),
                 input_translate: "Alt+T".to_string(),
