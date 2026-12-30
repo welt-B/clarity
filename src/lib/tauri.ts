@@ -1,5 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppConfig, DictEntry, HistoryEntry, ShortcutConfig } from "../types";
+import type {
+  AppConfig,
+  DictEntry,
+  HistoryEntry,
+  ShortcutConfig,
+  UpdateCheckResult,
+} from "../types";
 import { DEFAULT_CONFIG } from "../types";
 
 export function isTauriEnv(): boolean {
@@ -137,4 +143,29 @@ export async function deleteHistoryEntry(id: number): Promise<void> {
 export async function clearHistory(): Promise<void> {
   if (!isTauriEnv()) return;
   return invoke<void>("clear_history");
+}
+
+export async function checkForUpdates(): Promise<UpdateCheckResult> {
+  if (!isTauriEnv()) {
+    throw new Error("请在桌面客户端中检查更新");
+  }
+  return invoke<UpdateCheckResult>("check_for_updates");
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isTauriEnv()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  return invoke<void>("open_external_url", { url });
+}
+
+export async function quitApp(): Promise<void> {
+  if (!isTauriEnv()) return;
+  return invoke<void>("quit_app");
+}
+
+export async function hideTrayMenu(): Promise<void> {
+  if (!isTauriEnv()) return;
+  return invoke<void>("hide_window", { label: "tray_menu" });
 }

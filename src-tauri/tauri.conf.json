@@ -50,6 +50,20 @@
         "fullscreen": true,
         "visible": false,
         "resizable": false
+      },
+      {
+        "label": "tray_menu",
+        "title": "Clarity Menu",
+        "url": "index.html?window=tray_menu",
+        "width": 228,
+        "height": 224,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "resizable": false,
+        "shadow": false
       }
     ],
     "security": {

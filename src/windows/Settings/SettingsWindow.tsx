@@ -3,29 +3,36 @@ import {
   Check,
   Copy,
   Cpu,
+  Download,
   History,
   Keyboard,
+  Loader2,
   Monitor,
   Moon,
+  RefreshCw,
   ScanText,
   Search,
   Sun,
   Trash2,
 } from "lucide-react";
+import pkg from "../../../package.json";
 import {
   DEFAULT_CONFIG,
   type CloseBehavior,
   type HistoryEntry,
   type ThemeMode,
+  type UpdateCheckResult,
 } from "../../types";
 import { useAppStore } from "../../stores/appStore";
 import { ClarityLogo, LOGO_STYLES } from "../../components/ClarityLogo";
 import { ShortcutRecorder } from "../../components/ShortcutRecorder";
 import {
+  checkForUpdates,
   clearHistory,
   deleteEngineApiKey,
   deleteHistoryEntry,
   listHistory,
+  openExternalUrl,
   setEngineApiKey,
 } from "../../lib/tauri";
 
@@ -57,6 +64,24 @@ export function SettingsWindow() {
   const [activeTab, setActiveTab] = useState<TabId>("general");
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [keySavedMsg, setKeySavedMsg] = useState<string | null>(null);
+
+  // 检查更新状态
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const res = await checkForUpdates();
+      setUpdateResult(res);
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   // 历史记录状态
   const [historyItems, setHistoryItems] = useState<HistoryEntry[]>([]);
@@ -114,7 +139,7 @@ export function SettingsWindow() {
           <ClarityLogo style={config.logoStyle} size={28} />
           <div>
             <div className="text-sm font-semibold tracking-tight">Clarity</div>
-            <div className="text-[11px] text-ink-muted">v0.1.0</div>
+            <div className="text-[11px] text-ink-muted">v{pkg.version}</div>
           </div>
         </div>
 
@@ -271,6 +296,64 @@ export function SettingsWindow() {
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="glass-card rounded-xl p-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-medium">版本与更新</div>
+                    <div className="mt-0.5 text-xs text-ink-secondary">
+                      当前版本 <span className="font-mono">v{pkg.version}</span>
+                      {updateResult && !updateResult.hasUpdate && (
+                        <span className="ml-2 text-emerald-500">· 已是最新版本</span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checkingUpdate}
+                    onClick={() => void handleCheckUpdate()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface-subtle px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/50 disabled:opacity-50"
+                  >
+                    {checkingUpdate ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    <span>{checkingUpdate ? "检查中…" : "检查更新"}</span>
+                  </button>
+                </div>
+
+                {updateError && (
+                  <p className="mt-2.5 text-xs text-red-500">{updateError}</p>
+                )}
+
+                {updateResult?.hasUpdate && (
+                  <div className="mt-3 rounded-lg border border-accent/30 bg-accent-soft/50 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-semibold text-ink">
+                        发现新版本 v{updateResult.latestVersion}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void openExternalUrl(
+                            updateResult.downloadUrl ?? updateResult.releaseUrl
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>前往下载</span>
+                      </button>
+                    </div>
+                    {updateResult.notes && (
+                      <p className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-ink-secondary">
+                        {updateResult.notes}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}

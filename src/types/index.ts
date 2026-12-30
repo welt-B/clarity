@@ -76,6 +76,15 @@ export interface DictEntry {
   meanings: DictMeaning[];
 }
 
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl?: string;
+  notes?: string;
+}
+
 export const DEFAULT_CONFIG: AppConfig = {
   theme: "system",
   translucentPanel: false,

@@ -2,15 +2,18 @@ import { useEffect, useState } from "react";
 import { PopupWindow } from "./windows/Popup/PopupWindow";
 import { ScreenshotOverlay } from "./windows/Screenshot/ScreenshotOverlay";
 import { SettingsWindow } from "./windows/Settings/SettingsWindow";
+import { TrayMenuWindow } from "./windows/TrayMenu/TrayMenuWindow";
 import { applyTheme, useAppStore } from "./stores/appStore";
 import { isTauriEnv } from "./lib/tauri";
 
-type WindowKind = "popup" | "screenshot" | "main";
+type WindowKind = "popup" | "screenshot" | "tray_menu" | "main";
 
 function getWindowKindFromUrl(): WindowKind {
   const params = new URLSearchParams(window.location.search);
   const w = params.get("window");
-  if (w === "popup" || w === "screenshot" || w === "main") return w;
+  if (w === "popup" || w === "screenshot" || w === "tray_menu" || w === "main") {
+    return w;
+  }
   return "main";
 }
 
@@ -34,6 +37,10 @@ export default function App() {
 
   if (kind === "screenshot") {
     return <ScreenshotOverlay />;
+  }
+
+  if (kind === "tray_menu") {
+    return <TrayMenuWindow />;
   }
 
   return (

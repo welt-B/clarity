@@ -5,6 +5,7 @@ use crate::ocr;
 use crate::screenshot::{self, ScreenshotState};
 use crate::shortcut::apply_shortcuts;
 use crate::storage::{self, AppConfig, ShortcutConfig};
+use crate::updater::{self, UpdateCheckResult};
 use crate::{
     apply_logo_icon, apply_window_vibrancy, hide_popup_window, show_popup_window,
     CloseBehaviorExit, PopupPinState,
@@ -220,4 +221,22 @@ pub fn delete_history_entry(app: AppHandle, id: i64) -> Result<(), String> {
 #[tauri::command]
 pub fn clear_history(app: AppHandle) -> Result<(), String> {
     history::clear_entries(&app)
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
+    updater::check_github_release().await
+}
+
+#[tauri::command]
+pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("打开链接失败: {e}"))
+}
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
 }

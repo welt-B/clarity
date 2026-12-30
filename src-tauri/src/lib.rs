@@ -7,12 +7,12 @@ mod screenshot;
 mod selection;
 mod shortcut;
 mod storage;
+mod updater;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, WindowEvent,
 };
 
 pub struct PopupPinState(pub AtomicBool);
@@ -120,53 +120,72 @@ pub fn run() {
                 .store(cfg.close_behavior == "exit", Ordering::Relaxed);
             apply_window_vibrancy(&handle, cfg.translucent_panel);
 
-            // 注册系统托盘菜单
-            let show_popup = MenuItem::with_id(app, "show_popup", "打开翻译弹窗", true, None::<&str>)?;
-            let screenshot = MenuItem::with_id(app, "screenshot", "截图 OCR 翻译", true, None::<&str>)?;
-            let settings = MenuItem::with_id(app, "settings", "打开主面板", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "退出 Clarity", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_popup, &screenshot, &settings, &quit])?;
-
-            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
-                .menu(&menu)
-                .tooltip("Clarity 翻译");
+            // 注册系统托盘（右键弹出自定义圆角菜单窗口 tray_menu）
+            let mut tray_builder = TrayIconBuilder::with_id("main-tray").tooltip("Clarity 翻译");
             if let Some(icon) = load_logo_image(&cfg.logo_style) {
                 tray_builder = tray_builder.icon(icon);
             } else if let Some(icon) = app.default_window_icon().cloned() {
                 tray_builder = tray_builder.icon(icon);
             }
             tray_builder
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show_popup" => {
-                        show_popup_window(app);
-                    }
-                    "screenshot" => {
-                        if let Some(w) = app.get_webview_window("screenshot") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    "settings" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
+                        button,
                         button_state: MouseButtonState::Up,
+                        position,
                         ..
                     } = event
                     {
                         let app = tray.app_handle();
-                        show_popup_window(app);
+                        match button {
+                            MouseButton::Left => {
+                                show_popup_window(app);
+                            }
+                            MouseButton::Right => {
+                                if let Some(menu_win) = app.get_webview_window("tray_menu") {
+                                    let scale = menu_win.scale_factor().unwrap_or(1.0);
+                                    let win_w = (228.0 * scale) as i32;
+                                    let win_h = (224.0 * scale) as i32;
+                                    let mut x = position.x as i32 - win_w / 2;
+                                    let mut y = position.y as i32 - win_h - (8.0 * scale) as i32;
+
+                                    if let Ok(Some(monitor)) = menu_win.current_monitor() {
+                                        let m_pos = monitor.position();
+                                        let m_size = monitor.size();
+                                        let min_x = m_pos.x + 8;
+                                        let max_x = m_pos.x + m_size.width as i32 - win_w - 8;
+                                        let min_y = m_pos.y + 8;
+                                        if x < min_x {
+                                            x = min_x;
+                                        }
+                                        if x > max_x {
+                                            x = max_x;
+                                        }
+                                        if y < min_y {
+                                            y = position.y as i32 + (8.0 * scale) as i32;
+                                        }
+                                    }
+
+                                    let _ = menu_win.set_position(PhysicalPosition::new(x, y));
+                                    let _ = menu_win.show();
+                                    let _ = menu_win.set_focus();
+                                }
+                            }
+                            _ => {}
+                        }
                     }
                 })
                 .build(app)?;
+
+            // tray_menu 失焦自动隐藏
+            if let Some(menu_win) = handle.get_webview_window("tray_menu") {
+                let win_clone = menu_win.clone();
+                menu_win.on_window_event(move |event| {
+                    if let WindowEvent::Focused(false) = event {
+                        let _ = win_clone.hide();
+                    }
+                });
+            }
 
             // 同步启动时的窗口图标
             apply_logo_icon(&handle, &cfg.logo_style);
@@ -228,6 +247,9 @@ pub fn run() {
             commands::list_history,
             commands::delete_history_entry,
             commands::clear_history,
+            commands::check_for_updates,
+            commands::open_external_url,
+            commands::quit_app,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Clarity");
