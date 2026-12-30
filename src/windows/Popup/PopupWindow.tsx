@@ -437,13 +437,13 @@ export function PopupWindow() {
             </select>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {fromScreenshot && config.ocr.fallbackToVision && (
               <button
                 type="button"
                 disabled={visionLoading}
                 onClick={() => void handleVisionRetry()}
-                className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-subtle px-2 py-1 text-[11px] text-ink-secondary transition-colors hover:border-accent/40 hover:text-ink disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface-subtle px-2 py-1 text-[11px] text-ink-secondary transition-colors hover:border-accent/40 hover:text-ink disabled:opacity-50"
               >
                 {visionLoading ? (
                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -458,7 +458,7 @@ export function PopupWindow() {
               title={t.speak}
               disabled={!sourceText.trim()}
               onClick={() => speakText(sourceText, dictEntry?.audioUrl)}
-              className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink disabled:opacity-40"
+              className="shrink-0 rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink disabled:opacity-40"
             >
               <Volume2 className="h-3.5 w-3.5" />
             </button>
@@ -468,7 +468,7 @@ export function PopupWindow() {
                 void runTranslate(sourceText, sourceLang, targetLang, "input")
               }
               disabled={!sourceText.trim()}
-              className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
             >
               <span>{t.translate}</span>
               <CornerDownLeft className="h-3 w-3" />
