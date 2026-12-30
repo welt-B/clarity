@@ -145,7 +145,7 @@ pub fn run() {
                                 if let Some(menu_win) = app.get_webview_window("tray_menu") {
                                     let scale = menu_win.scale_factor().unwrap_or(1.0);
                                     let win_w = (228.0 * scale) as i32;
-                                    let win_h = (224.0 * scale) as i32;
+                                    let win_h = (198.0 * scale) as i32;
                                     let mut x = position.x as i32 - win_w / 2;
                                     let mut y = position.y as i32 - win_h - (8.0 * scale) as i32;
 

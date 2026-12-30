@@ -47,6 +47,32 @@ fn is_newer_version(current: &str, latest: &str) -> bool {
     false
 }
 
+async fn check_via_redirect(client: &Client, current: &str) -> Result<UpdateCheckResult, String> {
+    let resp = client
+        .get("https://github.com/welt-B/clarity/releases/latest")
+        .send()
+        .await
+        .map_err(|e| format!("检查更新失败: {e}"))?;
+
+    let final_url = resp.url().to_string();
+    // 跳转后 URL 形如 https://github.com/welt-B/clarity/releases/tag/v0.1.1
+    let tag = final_url
+        .rsplit('/')
+        .next()
+        .filter(|s| s.starts_with('v') || s.starts_with('V') || s.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        .ok_or_else(|| "未能从发布页解析最新版本号".to_string())?;
+    let latest = tag.trim_start_matches(['v', 'V']).to_string();
+
+    Ok(UpdateCheckResult {
+        has_update: is_newer_version(current, &latest),
+        current_version: current.to_string(),
+        latest_version: latest,
+        release_url: final_url,
+        download_url: None,
+        notes: None,
+    })
+}
+
 pub async fn check_github_release() -> Result<UpdateCheckResult, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
     let client = Client::builder()
@@ -59,11 +85,15 @@ pub async fn check_github_release() -> Result<UpdateCheckResult, String> {
         .get("https://api.github.com/repos/welt-B/clarity/releases/latest")
         .header("Accept", "application/vnd.github+json")
         .send()
-        .await
-        .map_err(|e| format!("检查更新失败: {e}"))?;
+        .await;
+
+    let Ok(resp) = resp else {
+        return check_via_redirect(&client, &current).await;
+    };
 
     if !resp.status().is_success() {
-        return Err(format!("GitHub API 返回 HTTP {}", resp.status()));
+        // 未登录 GitHub REST API 在共享代理 IP 下容易触发 403 频率限制，自动切换为 Releases 网页重定向检测
+        return check_via_redirect(&client, &current).await;
     }
 
     let data: Value = resp
