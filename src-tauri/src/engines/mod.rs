@@ -303,37 +303,54 @@ async fn fetch_bing_session(
     Ok((final_origin, cookie_header, ig, key, token))
 }
 
+fn no_proxy_client() -> Client {
+    Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(12))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        .build()
+        .unwrap_or_else(|_| Client::new())
+}
+
 async fn translate_bing(
     client: &Client,
     text: &str,
     source: &str,
     target: &str,
 ) -> Result<String, String> {
-    // 优先直连国内版 cn.bing.com（无代理时更快更稳），失败时自动尝试国际版 www.bing.com
-    let mut last_err = String::new();
+    // 先尝试国内直连客户端（避免系统代理关闭后残留死端口导致请求失败），再尝试默认客户端与国际版
+    let direct = no_proxy_client();
+    let attempts: [(&Client, &str); 3] = [
+        (&direct, "https://cn.bing.com/translator"),
+        (client, "https://cn.bing.com/translator"),
+        (client, "https://www.bing.com/translator"),
+    ];
+
+    let mut errors = Vec::new();
     let mut session = None;
-    for entry in [
-        "https://cn.bing.com/translator",
-        "https://www.bing.com/translator",
-    ] {
-        match fetch_bing_session(client, entry).await {
+    let mut active_client = &direct;
+
+    for (c, entry) in attempts {
+        match fetch_bing_session(c, entry).await {
             Ok(s) => {
                 session = Some(s);
+                active_client = c;
                 break;
             }
             Err(e) => {
-                last_err = e;
+                errors.push(e);
             }
         }
     }
 
-    let (final_origin, cookie_header, ig, key, token) = session.ok_or(last_err)?;
+    let (final_origin, cookie_header, ig, key, token) =
+        session.ok_or_else(|| errors.join(" | "))?;
 
     let from = bing_lang_code(source);
     let to = bing_lang_code(target);
 
     let url = format!("{final_origin}/ttranslatev3?isVertical=1&IG={ig}&IID=translator.5023.1");
-    let mut req = client
+    let mut req = active_client
         .post(url)
         .header("Referer", format!("{final_origin}/translator"))
         .header("Origin", &final_origin)
