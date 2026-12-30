@@ -266,6 +266,17 @@ async fn translate_bing(
         return Err(format!("Bing 页面返回 HTTP {}", page_resp.status()));
     }
 
+    // 跟随重定向后的实际域名（如国内网络会重定向到 https://cn.bing.com）
+    let final_origin = page_resp.url().origin().ascii_serialization();
+    let cookie_header = page_resp
+        .headers()
+        .get_all(reqwest::header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .filter_map(|raw| raw.split(';').next())
+        .collect::<Vec<_>>()
+        .join("; ");
+
     let html = page_resp
         .text()
         .await
@@ -292,11 +303,11 @@ async fn translate_bing(
     let from = bing_lang_code(source);
     let to = bing_lang_code(target);
 
-    let url = format!("https://www.bing.com/ttranslatev3?isVertical=1&IG={ig}&IID=translator.5023.1");
-    let resp = client
+    let url = format!("{final_origin}/ttranslatev3?isVertical=1&IG={ig}&IID=translator.5023.1");
+    let mut req = client
         .post(url)
-        .header("Referer", "https://www.bing.com/translator")
-        .header("Origin", "https://www.bing.com")
+        .header("Referer", format!("{final_origin}/translator"))
+        .header("Origin", &final_origin)
         .form(&[
             ("fromLang", from),
             ("to", to),
@@ -304,19 +315,40 @@ async fn translate_bing(
             ("token", token),
             ("key", key),
             ("tryFetchingGenderDebiasedTranslations", "true"),
-        ])
+        ]);
+
+    if !cookie_header.is_empty() {
+        req = req.header(reqwest::header::COOKIE, cookie_header);
+    }
+
+    let resp = req
         .send()
         .await
         .map_err(|e| format!("Bing 翻译请求失败: {e}"))?;
 
-    if !resp.status().is_success() {
-        return Err(format!("Bing 返回 HTTP {}", resp.status()));
+    let status = resp.status();
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("读取 Bing 响应失败: {e}"))?;
+
+    if !status.is_success() {
+        let preview: String = body.chars().take(120).collect();
+        return Err(format!("Bing 返回 HTTP {status}: {preview}"));
     }
 
-    let data: Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("解析 Bing 响应失败: {e}"))?;
+    let data: Value = serde_json::from_str(&body).map_err(|_| {
+        let preview: String = body.chars().take(120).collect();
+        if preview.is_empty() {
+            "Bing 返回了空响应，请稍后重试".to_string()
+        } else {
+            format!("解析 Bing 响应失败: {preview}")
+        }
+    })?;
+
+    if let Some(err_msg) = data.get("errorMessage").and_then(|v| v.as_str()) {
+        return Err(format!("Bing 接口提示: {err_msg}"));
+    }
 
     data.get(0)
         .and_then(|v| v.get("translations"))
