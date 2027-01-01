@@ -59,12 +59,12 @@ export function ScreenshotOverlay() {
         setDragging(false);
         if (normalized && normalized.w > 8 && normalized.h > 8) {
           const dpr = window.devicePixelRatio || 1;
-          const x = Math.round((window.screenX + normalized.x) * dpr);
-          const y = Math.round((window.screenY + normalized.y) * dpr);
-          const width = Math.round(normalized.w * dpr);
-          const height = Math.round(normalized.h * dpr);
+          const x = Math.round(window.screenX + normalized.x);
+          const y = Math.round(window.screenY + normalized.y);
+          const width = Math.round(normalized.w);
+          const height = Math.round(normalized.h);
           setRect(null);
-          void submitScreenshotRegion({ x, y, width, height });
+          void submitScreenshotRegion({ x, y, width, height, dpr });
         } else {
           setRect(null);
         }

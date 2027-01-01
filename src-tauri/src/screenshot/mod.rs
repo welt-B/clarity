@@ -107,7 +107,40 @@ pub fn capture_region_png(x: i32, y: i32, width: i32, height: i32) -> Result<Vec
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+pub fn capture_region_png(x: i32, y: i32, width: i32, height: i32) -> Result<Vec<u8>, String> {
+    use std::fs;
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    if width <= 4 || height <= 4 {
+        return Err("选区过小，请重新框选".into());
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_path = std::env::temp_dir().join(format!("clarity_ocr_{nanos}.png"));
+    let region = format!("{x},{y},{width},{height}");
+
+    let status = Command::new("/usr/sbin/screencapture")
+        .args(["-x", "-R", &region])
+        .arg(&tmp_path)
+        .status()
+        .map_err(|e| format!("调用 macOS 截图失败: {e}"))?;
+
+    if !status.success() {
+        let _ = fs::remove_file(&tmp_path);
+        return Err("截图失败，请在「系统设置 → 隐私与安全性 → 屏幕录制」中允许 Clarity".into());
+    }
+
+    let bytes = fs::read(&tmp_path).map_err(|e| format!("读取截图文件失败: {e}"));
+    let _ = fs::remove_file(&tmp_path);
+    bytes
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub fn capture_region_png(_x: i32, _y: i32, _width: i32, _height: i32) -> Result<Vec<u8>, String> {
     Err("当前平台暂未实现屏幕截图".into())
 }

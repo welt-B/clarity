@@ -37,12 +37,24 @@ fn send_ctrl_c() {
     }
 }
 
-/// 备份剪贴板 -> 模拟 Ctrl+C 取词 -> 读取变化 -> 恢复原剪贴板
+#[cfg(target_os = "macos")]
+fn send_copy_shortcut() {
+    use std::process::Command;
+    // Triggers macOS Accessibility permission prompt on first use if not granted yet
+    let _ = Command::new("osascript")
+        .args([
+            "-e",
+            "tell application \"System Events\" to keystroke \"c\" using command down",
+        ])
+        .status();
+}
+
+/// 备份剪贴板 -> 模拟复制按键取词 -> 读取变化 -> 恢复原剪贴板
 pub fn capture_selected_text() -> Option<String> {
     let mut clipboard = Clipboard::new().ok()?;
     let backup = clipboard.get_text().ok();
 
-    // 写入哨兵字符串以便准确检测 Ctrl+C 是否真正复制到了新选区
+    // 写入哨兵字符串以便准确检测复制操作是否真正复制到了新选区
     let sentinel = "__CLARITY_SELECTION_SENTINEL__";
     let _ = clipboard.set_text(sentinel.to_string());
 
@@ -50,6 +62,8 @@ pub fn capture_selected_text() -> Option<String> {
 
     #[cfg(target_os = "windows")]
     send_ctrl_c();
+    #[cfg(target_os = "macos")]
+    send_copy_shortcut();
 
     let start = Instant::now();
     let mut captured: Option<String> = None;

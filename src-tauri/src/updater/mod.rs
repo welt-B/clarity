@@ -117,17 +117,30 @@ pub async fn check_github_release() -> Result<UpdateCheckResult, String> {
         .get("assets")
         .and_then(|a| a.as_array())
         .and_then(|assets| {
-            assets
-                .iter()
-                .find(|item| {
-                    item.get("name")
-                        .and_then(|n| n.as_str())
-                        .map(|n| n.ends_with("-setup.exe"))
-                        .unwrap_or(false)
-                })
-                .and_then(|item| item.get("browser_download_url"))
-                .and_then(|u| u.as_str())
-                .map(|s| s.to_string())
+            let pick = |predicate: &dyn Fn(&str) -> bool| {
+                assets
+                    .iter()
+                    .find(|item| {
+                        item.get("name")
+                            .and_then(|n| n.as_str())
+                            .map(predicate)
+                            .unwrap_or(false)
+                    })
+                    .and_then(|item| item.get("browser_download_url"))
+                    .and_then(|u| u.as_str())
+                    .map(|s| s.to_string())
+            };
+
+            if cfg!(target_os = "macos") {
+                if cfg!(target_arch = "aarch64") {
+                    pick(&|n| n.ends_with("aarch64.dmg")).or_else(|| pick(&|n| n.ends_with(".dmg")))
+                } else {
+                    pick(&|n| n.ends_with("x64.dmg") || n.ends_with("x86_64.dmg"))
+                        .or_else(|| pick(&|n| n.ends_with(".dmg")))
+                }
+            } else {
+                pick(&|n| n.ends_with("-setup.exe"))
+            }
         });
 
     let notes = data

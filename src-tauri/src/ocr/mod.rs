@@ -69,9 +69,66 @@ pub fn recognize_png_native(png_bytes: &[u8]) -> Result<String, String> {
     Ok(out.join("\n"))
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+pub fn recognize_png_native(png_bytes: &[u8]) -> Result<String, String> {
+    use std::ffi::CStr;
+    use std::os::raw::{c_char, c_int, c_uchar};
+
+    extern "C" {
+        fn clarity_macos_ocr(
+            png_bytes: *const c_uchar,
+            png_len: usize,
+            out_text: *mut *mut c_char,
+            out_err: *mut *mut c_char,
+        ) -> c_int;
+        fn clarity_free_string(ptr: *mut c_char);
+    }
+
+    let mut out_text: *mut c_char = std::ptr::null_mut();
+    let mut out_err: *mut c_char = std::ptr::null_mut();
+
+    let status = unsafe {
+        clarity_macos_ocr(
+            png_bytes.as_ptr(),
+            png_bytes.len(),
+            &mut out_text,
+            &mut out_err,
+        )
+    };
+
+    let result = if status == 0 {
+        if out_text.is_null() {
+            Ok(String::new())
+        } else {
+            let s = unsafe { CStr::from_ptr(out_text) }
+                .to_string_lossy()
+                .into_owned();
+            Ok(s)
+        }
+    } else if !out_err.is_null() {
+        let e = unsafe { CStr::from_ptr(out_err) }
+            .to_string_lossy()
+            .into_owned();
+        Err(format!("macOS Vision OCR 失败: {e}"))
+    } else {
+        Err(format!("macOS Vision OCR 失败 (code {status})"))
+    };
+
+    unsafe {
+        if !out_text.is_null() {
+            clarity_free_string(out_text);
+        }
+        if !out_err.is_null() {
+            clarity_free_string(out_err);
+        }
+    }
+
+    result
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub fn recognize_png_native(_png_bytes: &[u8]) -> Result<String, String> {
-    Err("当前平台暂不支持 Windows 原生 OCR".into())
+    Err("当前平台暂不支持系统原生 OCR".into())
 }
 
 /// 使用已配置的 OpenAI 兼容视觉模型直接从截图中提取文字

@@ -104,7 +104,30 @@ pub fn apply_window_vibrancy(app: &AppHandle, enabled: bool) {
             }
         }
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        use window_vibrancy::{apply_vibrancy, clear_vibrancy, NSVisualEffectMaterial};
+        if let Some(main_win) = app.get_webview_window("main") {
+            if enabled {
+                let _ = apply_vibrancy(&main_win, NSVisualEffectMaterial::HudWindow, None, None);
+            } else {
+                let _ = clear_vibrancy(&main_win);
+            }
+        }
+        if let Some(popup_win) = app.get_webview_window("popup") {
+            if enabled {
+                let _ = apply_vibrancy(
+                    &popup_win,
+                    NSVisualEffectMaterial::HudWindow,
+                    None,
+                    Some(16.0),
+                );
+            } else {
+                let _ = clear_vibrancy(&popup_win);
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = (app, enabled);
     }

@@ -94,6 +94,7 @@ export async function submitScreenshotRegion(params: {
   y: number;
   width: number;
   height: number;
+  dpr?: number;
 }): Promise<void> {
   if (!isTauriEnv()) return;
   return invoke<void>("submit_screenshot_region", params);

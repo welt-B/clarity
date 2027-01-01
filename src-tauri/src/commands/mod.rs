@@ -125,7 +125,19 @@ pub fn submit_screenshot_region(
     y: i32,
     width: i32,
     height: i32,
+    dpr: Option<f64>,
 ) {
+    // Windows GDI BitBlt 使用物理像素；macOS screencapture -R 使用逻辑点坐标
+    let scale = if cfg!(target_os = "windows") {
+        dpr.unwrap_or(1.0).max(0.5)
+    } else {
+        1.0
+    };
+    let cap_x = (x as f64 * scale).round() as i32;
+    let cap_y = (y as f64 * scale).round() as i32;
+    let cap_w = (width as f64 * scale).round() as i32;
+    let cap_h = (height as f64 * scale).round() as i32;
+
     // 先隐藏遮罩窗口，避免遮罩层被截进画面
     if let Some(win) = app.get_webview_window("screenshot") {
         let _ = win.hide();
@@ -134,7 +146,7 @@ pub fn submit_screenshot_region(
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(120));
 
-        let payload = match screenshot::capture_region_png(x, y, width, height) {
+        let payload = match screenshot::capture_region_png(cap_x, cap_y, cap_w, cap_h) {
             Ok(png_bytes) => {
                 let b64 = screenshot::encode_png_base64(&png_bytes);
                 if let Ok(mut guard) = app.state::<ScreenshotState>().last_crop_png_base64.lock() {
